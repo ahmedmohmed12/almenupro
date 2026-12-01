@@ -5,7 +5,7 @@
     "node": "22.x"
   },
   "scripts": {
-    "build": "bash scripts/build.sh",
+    "build": "node scripts/build.mjs",
     "vercel-build": "bash scripts/build.sh",
     "deploy:pages": "npm run build && npx wrangler pages deploy dist --project-name=almenupro-frontend"
   }
