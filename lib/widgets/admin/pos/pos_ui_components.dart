@@ -16,11 +16,15 @@ class PosMenuItemCard extends StatelessWidget {
     required this.item,
     required this.onTap,
     this.compact = false,
+    this.displayUnitPrice,
   });
 
   final MenuItem item;
   final VoidCallback onTap;
   final bool compact;
+  final double? displayUnitPrice;
+
+  double get _unitPrice => displayUnitPrice ?? item.price;
 
   bool get _hasRequiredMods =>
       item.options.any((o) => o.isAvailable && o.isGroupRequired);
@@ -112,7 +116,7 @@ class PosMenuItemCard extends StatelessWidget {
                           ProductSalePrice(item: item, compact: true)
                         else
                           Text(
-                            '${item.price.toStringAsFixed(3)} د.ك',
+                            '${_unitPrice.toStringAsFixed(3)} د.ك',
                             style: TextStyle(
                               color: PosTheme.orange,
                               fontWeight: FontWeight.w900,
@@ -245,11 +249,11 @@ class PosCategoryTile extends StatelessWidget {
                     color: selected ? Colors.white : PosTheme.textMuted,
                   ),
                   const SizedBox(width: 8),
-                  Expanded(
+                  Flexible(
                     child: Text(
                       label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      softWrap: false,
                       style: TextStyle(
                         fontSize: PosTheme.categoryChipFontSize,
                         fontWeight: FontWeight.w800,

@@ -2,7 +2,7 @@
 /**
  * Cross-platform Flutter web build (Windows-friendly; replaces bash-only flow).
  */
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -26,7 +26,8 @@ function resolveApiBaseUrl() {
     const base = process.env.VITE_API_URL.replace(/\/$/, '');
     return base.endsWith('/api') ? base : `${base}/api`;
   }
-  return 'https://backend.u-menus.com/api';
+  // Production API (Railway). `backend.u-menus.com` may still point at legacy Vercel.
+  return 'https://almenupro-production.up.railway.app/api';
 }
 
 function flutterBin(projectRootDir) {
@@ -111,6 +112,15 @@ if (existsSync(landingIndex)) {
   }
 }
 
+// Cloudflare may 308 /app.html → /app (loop). Serve Flutter shells on dedicated paths.
+const flutterShell = path.join(DIST_DIR, 'app.html');
+const flutterAliases = ['login', 'admin', 'pos-login', 'cashier-login'];
+if (existsSync(flutterShell)) {
+  for (const name of flutterAliases) {
+    cpSync(flutterShell, path.join(DIST_DIR, `${name}.html`));
+  }
+}
+
 copyIfExists(path.join(landingDir, 'customers.html'), path.join(DIST_DIR, 'customers.html'));
 copyIfExists(path.join(landingDir, 'smart-seller.html'), path.join(DIST_DIR, 'smart-seller.html'));
 copyIfExists(path.join(landingDir, 'create.html'), path.join(DIST_DIR, 'create.html'));
@@ -123,6 +133,43 @@ if (existsSync(path.join(PROJECT_ROOT, 'web', 'logo.png'))) {
 }
 
 copyIfExists(path.join(FRONTEND_DIR, 'public', '_redirects'), path.join(DIST_DIR, '_redirects'));
+copyIfExists(path.join(FRONTEND_DIR, 'public', '_headers'), path.join(DIST_DIR, '_headers'));
+
+const buildId =
+  process.env.BUILD_ID?.trim() ||
+  new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+writeFileSync(
+  path.join(DIST_DIR, 'version.json'),
+  JSON.stringify(
+    {
+      buildId,
+      builtAt: new Date().toISOString(),
+      apiBaseUrl: API_BASE_URL,
+    },
+    null,
+    2,
+  ),
+);
+
+const swPath = path.join(DIST_DIR, 'sw.js');
+if (existsSync(swPath)) {
+  let sw = readFileSync(swPath, 'utf8');
+  sw = sw.replace(/CACHE_NAME = '[^']+'/, `CACHE_NAME = 'almenupro-pos-${buildId}'`);
+  writeFileSync(swPath, sw);
+}
+
+for (const htmlName of ['app.html', 'index.html']) {
+  const htmlPath = path.join(DIST_DIR, htmlName);
+  if (!existsSync(htmlPath)) continue;
+  let html = readFileSync(htmlPath, 'utf8');
+  if (!html.includes("register('/sw.js?v=")) {
+    html = html.replace(
+      ".register('/sw.js',",
+      `.register('/sw.js?v=${buildId}',`,
+    );
+  }
+  writeFileSync(htmlPath, html);
+}
 
 console.log(`Flutter web build complete: ${DIST_DIR}`);
 console.log(`API_BASE_URL=${API_BASE_URL} FRONTEND_BASE_URL=${frontendBaseUrl}`);

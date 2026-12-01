@@ -1,3 +1,4 @@
+import '../models/cashier_shift_expense.dart';
 import '../models/order.dart';
 
 Future<String> requestBrowserNotificationPermission() async {
@@ -9,5 +10,7 @@ Future<String> browserNotificationPermissionStatus() async {
 }
 
 Future<void> showNewOrderBrowserNotification(Order order) async {}
+
+Future<void> showCashierExpenseBrowserNotification(CashierShiftExpense expense) async {}
 
 bool get browserNotificationsSupported => false;

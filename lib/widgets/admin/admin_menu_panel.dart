@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/menu_item.dart';
+import '../../services/admin_auth_service.dart';
 import '../../services/api_service.dart';
 import '../../services/menu_storage_service.dart';
 import '../../services/restaurant_settings_service.dart';
@@ -430,7 +431,15 @@ class _AdminMenuPanelState extends State<AdminMenuPanel> {
       return _buildErrorState(message: _errorMessage!, onRetry: _loadFromApi);
     }
 
-    return StreamBuilder<List<MenuItemRecord>>(
+    if (AdminAuthService.instance.isLoggedIn) {
+      return _buildErrorState(
+        message: 'لا توجد أصناف على السيرفر حالياً.',
+        onRetry: _loadFromApi,
+        showTalabatButton: widget.canImportTalabat,
+      );
+    }
+
+  return StreamBuilder<List<MenuItemRecord>>(
       stream: MenuStorageService.instance.watchItems(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
@@ -666,7 +675,18 @@ class _AdminMenuPanelState extends State<AdminMenuPanel> {
               ),
               SizedBox(
                 width: 110,
-                child: Text('${item.price.toStringAsFixed(3)} د.ك'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('${item.price.toStringAsFixed(3)} د.ك'),
+                    if (item.platformPrices.isNotEmpty)
+                      Text(
+                        '+${item.platformPrices.length} قناة',
+                        style: const TextStyle(fontSize: 11, color: Color(0xFF666666)),
+                      ),
+                  ],
+                ),
               ),
               SizedBox(width: 200, child: _itemActions(item)),
             ],
@@ -795,15 +815,40 @@ class _AdminMenuPanelState extends State<AdminMenuPanel> {
                 ),
                 IconButton(
                   tooltip: 'تعديل',
-                  onPressed: () => widget.onEditItem(record),
+                  onPressed: () async {
+                    if (AdminAuthService.instance.isLoggedIn) {
+                      await _editItem(MenuItem.fromJson({
+                        'id': record.id,
+                        ...data,
+                      }));
+                    } else {
+                      await widget.onEditItem(record);
+                    }
+                  },
                   icon: const Icon(Icons.edit_outlined, color: Colors.blue),
                 ),
                 IconButton(
                   tooltip: available ? 'إخفاء' : 'إظهار',
                   onPressed: () async {
+                    final next = !available;
+                    if (AdminAuthService.instance.isLoggedIn) {
+                      try {
+                        await ApiService.instance.setMenuItemAvailability(
+                          record.id,
+                          next,
+                        );
+                        await _loadFromApi();
+                      } catch (error) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('تعذر تحديث الحالة: $error')),
+                        );
+                      }
+                      return;
+                    }
                     await MenuStorageService.instance.updateItem(record.id, {
                       ...data,
-                      'isAvailable': !available,
+                      'isAvailable': next,
                     });
                   },
                   icon: Icon(

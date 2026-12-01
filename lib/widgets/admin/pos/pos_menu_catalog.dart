@@ -17,7 +17,8 @@ enum PosRoute {
   staff('/admin/pos/staff'),
   menu('/admin/pos/menu'),
   approvals('/admin/pos/approvals'),
-  kitchenVoidLiabilities('/admin/pos/kitchen-void-liabilities');
+  kitchenVoidLiabilities('/admin/pos/kitchen-void-liabilities'),
+  drawerExpenses('/admin/pos/drawer-expenses');
 
   const PosRoute(this.path);
 
@@ -138,6 +139,13 @@ abstract final class PosMenuCatalog {
       label: 'تقارير الوردية',
       requiredPermission: PosPermissionKeys.viewShiftReports,
       route: PosRoute.reports,
+    ),
+    PosSidebarMenuItem(
+      id: 'drawer_expenses',
+      icon: Icons.savings_outlined,
+      label: 'مصروفات درج الكاشير',
+      requiredPermission: PosPermissionKeys.processOrders,
+      route: PosRoute.drawerExpenses,
     ),
     PosSidebarMenuItem(
       id: 'void_orders',

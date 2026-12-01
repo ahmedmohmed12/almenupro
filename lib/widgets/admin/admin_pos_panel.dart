@@ -36,6 +36,7 @@ import '../../theme/app_theme.dart';
 import '../../models/order_payment_line.dart';
 import '../../utils/order_payment_utils.dart';
 import '../../utils/order_payments.dart';
+import '../../utils/menu_platform_pricing.dart';
 import '../../utils/kitchen_dispatch.dart';
 import '../../utils/kitchen_modification_delta.dart';
 import '../../utils/pos_pending_orders.dart';
@@ -48,7 +49,6 @@ import '../menu/offer_usage_limit_alert.dart';
 import 'admin_order_details_dialog.dart';
 
 import 'pos/pos_kitchen_selector.dart';
-import 'pos/pos_print_preview_dialog.dart';
 import 'pos/pos_delivery_dispatch.dart';
 import 'pos/pos_fast_modifiers_dialog.dart';
 import 'pos/pos_platform_selector.dart';
@@ -233,12 +233,17 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         return 'كاش';
       case PosPayMode.knet:
         return 'K-Net';
+      case PosPayMode.wamd:
+        return 'ومض';
       case PosPayMode.split:
         return 'كاش + كي نت';
     }
   }
 
   List<OrderPaymentLine>? get _checkoutPayments {
+    if (_payMode == PosPayMode.wamd) {
+      return [OrderPaymentLine(method: 'wamd', amount: money3(_grandTotal))];
+    }
     if (_payMode != PosPayMode.split) return null;
     final cash =
         double.tryParse(_splitCashController.text.trim().replaceAll(',', '')) ??
@@ -421,6 +426,28 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
   /// Rebuild cart + toolbar chrome without recomputing the full menu grid.
   void _refreshPosChrome() => _cartTick.value++;
 
+  String get _pricingChannelId => resolvePosPricingChannelId(
+        isDineIn: _isDineIn,
+        isExternalPlatform: _platformSelection.isExternal,
+        platformId: _platformSelection.platform.id,
+        orderMode: _orderMode,
+      );
+
+  String get _salesChannelOrderSource {
+    if (_isDineIn) return 'pos_dine_in';
+    if (_platformSelection.isExternal) return _platformSelection.platform.id;
+    return _pricingChannelId;
+  }
+
+  void _repriceCartForCurrentChannel() {
+    if (_cart.isEmpty) return;
+    final channel = _pricingChannelId;
+    for (var i = 0; i < _cart.length; i++) {
+      _cart[i] = _cart[i].copyWith(pricingChannelId: channel);
+    }
+    _bumpCart();
+  }
+
   void _applyPlatformSelection(
     PosPlatformSelection next, {
     String? orderMode,
@@ -437,6 +464,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     _platformSelection = next;
     if (orderMode != null) _orderMode = orderMode;
     if (isPickup != null) _isPickup = isPickup;
+    _repriceCartForCurrentChannel();
     _refreshPosChrome();
   }
 
@@ -1178,7 +1206,10 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     );
     if (index >= 0) {
       final existing = _cart[index];
-      _cart[index] = existing.copyWith(quantity: existing.quantity + 1);
+      _cart[index] = existing.copyWith(
+        quantity: existing.quantity + 1,
+        pricingChannelId: _pricingChannelId,
+      );
     } else {
       _cart.add(
         CartItem(
@@ -1186,6 +1217,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
           menuItem: item,
           selectedOptions: const [],
           quantity: 1,
+          pricingChannelId: _pricingChannelId,
         ),
       );
     }
@@ -1571,24 +1603,12 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       }
       _syncKitchenBaseline();
       (widget.onOrderSubmitted ?? widget.onOrdersSubmitted)?.call();
-      final autoPrint = PosPrintHelper.settings.autoPrintKitchen;
-      if (autoPrint) {
-        // Printing can involve QZ/browser discovery. Start it immediately but
-        // do not keep the cashier waiting on the order editor.
-        unawaited(
-          PosPrintHelper.printIfAuto(
-            order: result.order,
-            kind: PosReceiptKind.kitchen,
-          ),
-        );
-      } else if (mounted) {
-        await showPosPrintPreviewDialog(
-          context,
+      unawaited(
+        PosPrintHelper.printOrder(
           order: result.order,
-          restaurantName: _restaurantName,
           kind: PosReceiptKind.kitchen,
-        );
-      }
+        ),
+      );
       if (mounted) {
         widget.onDineInKitchenSent?.call();
       }
@@ -1635,7 +1655,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         paymentMethod: checkoutPaymentMethod,
         payments: checkoutPayments,
         invoiceNumber: invoiceNumber,
-        orderSource: 'pos-dine-in',
+        orderSource: 'pos_dine_in',
         orderType: OrderType.dineIn,
         createdFromPos: true,
         shiftId: shift?.id,
@@ -1820,7 +1840,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       final invoiceNumber = DateTime.now().millisecondsSinceEpoch
           .toString()
           .substring(5);
-      final orderSource = _platformSelection.platform.id;
+      final orderSource = _salesChannelOrderSource;
       final platformMeta = _platformSelection.metaForTotal(_grandTotal);
       final shift = PosOperationsService.instance.activeShift;
       final schedule = _isScheduled ? _scheduleSnapshot() : null;
@@ -2039,6 +2059,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       governorate: _selectedGovernorate,
       addressDetails: _addressDetails,
       platformSelection: _platformSelection,
+      salesChannelOrderSource: _salesChannelOrderSource,
       targetKitchenId: _selectedTargetKitchenId,
       targetKitchenName: _selectedTargetKitchenName,
       kind: kind,
@@ -2082,6 +2103,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       String? governorate,
       DeliveryAddressDetails addressDetails,
       PosPlatformSelection platformSelection,
+      String salesChannelOrderSource,
       String? targetKitchenId,
       String? targetKitchenName,
       PosReceiptKind kind,
@@ -2097,7 +2119,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       final invoiceNumber = DateTime.now().millisecondsSinceEpoch
           .toString()
           .substring(5);
-      final orderSource = snapshot.platformSelection.platform.id;
+      final orderSource = snapshot.salesChannelOrderSource;
       final platformMeta =
           snapshot.platformSelection.metaForTotal(
         snapshot.cart.fold<double>(0, (sum, item) => sum + item.totalPrice) +
@@ -2262,7 +2284,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         paymentMethod: checkoutPaymentMethod,
         payments: checkoutPayments,
         invoiceNumber: invoiceNumber,
-        orderSource: 'pos-dine-in',
+        orderSource: 'pos_dine_in',
         orderType: OrderType.dineIn,
         createdFromPos: true,
         shiftId: shift?.id,
@@ -2535,6 +2557,10 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                           key: ValueKey(item.id),
                           item: item,
                           compact: true,
+                          displayUnitPrice: resolveMenuItemPlatformPrice(
+                            item,
+                            _pricingChannelId,
+                          ),
                           onTap: () => unawaited(_handleMenuItemTap(item)),
                         ),
                       );
@@ -2656,6 +2682,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         _formKey.currentState?.reset();
       });
     } else if (mode != 'platforms') {
+      _repriceCartForCurrentChannel();
       _refreshPosChrome();
     }
 
@@ -2667,51 +2694,32 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
   Widget _buildCategoryChipsBar(List<String> categories) {
     if (categories.isEmpty) return const SizedBox.shrink();
 
-    final columns = (categories.length / 2).ceil();
-    final rows = <List<String>>[
-      categories.take(columns).toList(),
-      if (categories.length > columns) categories.skip(columns).toList(),
-    ];
-
     return Container(
       color: PosTheme.surface,
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) ...[
-            if (rowIndex > 0) const SizedBox(height: 8),
-            Row(
-              children: [
-                for (var col = 0; col < columns; col++) ...[
-                  if (col > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: col < rows[rowIndex].length
-                        ? _categoryChip(rows[rowIndex][col])
-                        : const SizedBox(height: PosTheme.categoryChipHeight),
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ],
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        alignment: WrapAlignment.start,
+        children: categories.map(_categoryChip).toList(),
       ),
     );
   }
+
+  static const _categoryPillInactive = Color(0xFFF4F5F7);
 
   Widget _categoryChip(String category) {
     final selected = _selectedCategory == category;
     final radius = BorderRadius.circular(PosTheme.categoryChipRadius);
     return Material(
-      color: selected ? PosTheme.orange : PosTheme.surfaceAlt,
+      color: selected ? PosTheme.orange : _categoryPillInactive,
       borderRadius: radius,
       child: InkWell(
         onTap: () => setState(() => _selectedCategory = category),
         borderRadius: radius,
         child: Container(
-          height: PosTheme.categoryChipHeight,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          constraints: const BoxConstraints(minHeight: PosTheme.categoryChipHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: radius,
             border: Border.all(
@@ -2722,8 +2730,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
           child: Text(
             category,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
+            softWrap: false,
             style: TextStyle(
               fontWeight: FontWeight.w800,
               fontSize: PosTheme.categoryChipFontSize,
@@ -3412,6 +3419,31 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        _PaymentModeButton(
+          label: s.tr('ومض', 'Wamd'),
+          icon: Icons.flash_on_outlined,
+          color: const Color(0xFF0D9488),
+          selected: _payMode == PosPayMode.wamd,
+          onTap: () => setState(() {
+            _payMode = PosPayMode.wamd;
+            _syncPaymentMethodFromMode();
+          }),
+        ),
+        if (_payMode == PosPayMode.wamd) ...[
+          const SizedBox(height: 8),
+          Text(
+            s.tr(
+              'تُغلق الفاتورة فوراً وتبقى المبيعات معلّقة حتى يعتمد المدير الدفع.',
+              'Invoice closes now; sales count after manager confirms Wamd.',
+            ),
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: PosTheme.orange,
+            ),
+          ),
+        ],
         if (_payMode == PosPayMode.split) ...[
           const SizedBox(height: 10),
           PosSplitCashKnetFields(

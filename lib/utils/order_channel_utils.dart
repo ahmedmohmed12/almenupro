@@ -39,6 +39,12 @@ bool isKnetPaymentMethod(String? paymentMethod) {
   return RegExp(r'k-?net|knet|كي\s*نت', caseSensitive: false).hasMatch(value);
 }
 
+bool isWamdPaymentMethod(String? paymentMethod) {
+  final value = paymentMethod?.trim() ?? '';
+  if (value.isEmpty) return false;
+  return RegExp(r'wamd|ومض', caseSensitive: false).hasMatch(value);
+}
+
 bool isOnlineCashOrder(Order order) {
   return isOnlineMenuOrder(order) && isCashPaymentMethod(order.paymentMethod);
 }

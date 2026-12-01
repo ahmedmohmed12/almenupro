@@ -121,8 +121,14 @@ ShiftSummary _summarizeOrders(
     }
   }
 
-  final expectedCash =
-      shift.openingFloat + cashSales - refundTotal - deliveryExpenses;
+  final pendingDrawer = shift.summary.pendingDrawerExpenses;
+  final approvedDrawer = shift.summary.approvedDrawerExpenses;
+  final expectedCash = shift.openingFloat +
+      cashSales -
+      refundTotal -
+      deliveryExpenses -
+      pendingDrawer -
+      approvedDrawer;
   return ShiftSummary(
     orderCount: orderCount,
     voidCount: voidCount,
@@ -131,6 +137,8 @@ ShiftSummary _summarizeOrders(
     electronicSales: electronicSales,
     refundTotal: refundTotal,
     deliveryExpenses: deliveryExpenses,
+    pendingDrawerExpenses: pendingDrawer,
+    approvedDrawerExpenses: approvedDrawer,
     expectedCash: expectedCash,
     grossSales: cashSales + knetSales + electronicSales,
     dineInSales: dineInSales,
@@ -398,6 +406,22 @@ class _PosCloseShiftDialogState extends State<_PosCloseShiftDialog> {
                   'مصاريف التوصيل (أجرة السائق)',
                   '- ${summary.deliveryExpenses.toStringAsFixed(3)} د.ك',
                 ),
+                if (summary.pendingDrawerExpenses > 0)
+                  _summaryRow(
+                    'مصروفات الدرج (معلّقة)',
+                    '- ${summary.pendingDrawerExpenses.toStringAsFixed(3)} د.ك',
+                  ),
+                if (summary.approvedDrawerExpenses > 0)
+                  _summaryRow(
+                    'مصروفات الدرج (معتمدة)',
+                    '- ${summary.approvedDrawerExpenses.toStringAsFixed(3)} د.ك',
+                  ),
+                if (summary.rejectedDrawerExpenses > 0 ||
+                    summary.cashShortageFromRejectedExpenses > 0)
+                  _summaryRow(
+                    'عجز من مصروفات مرفوضة',
+                    '${summary.cashShortageFromRejectedExpenses.toStringAsFixed(3)} د.ك',
+                  ),
                 const Divider(),
                 _summaryRow(
                   'النقد المتوقع',

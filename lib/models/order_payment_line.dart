@@ -6,6 +6,7 @@ class OrderPaymentLine {
 
   bool get isCash => method == 'cash';
   bool get isKnet => method == 'knet';
+  bool get isWamd => method == 'wamd';
 
   factory OrderPaymentLine.fromMap(Map<String, dynamic> map) {
     final rawMethod =
@@ -23,6 +24,7 @@ class OrderPaymentLine {
   static String _normalizeMethod(String raw) {
     if (RegExp(r'cash|كاش').hasMatch(raw)) return 'cash';
     if (RegExp(r'k-?net|knet|كي\s*نت').hasMatch(raw)) return 'knet';
+    if (RegExp(r'wamd|ومض').hasMatch(raw)) return 'wamd';
     return raw;
   }
 

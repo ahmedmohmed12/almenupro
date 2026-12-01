@@ -116,6 +116,12 @@ class _AdminDailySalesCardState extends State<AdminDailySalesCard> {
           .map((row) => Map<String, dynamic>.from(row))
           .toList();
 
+  List<Map<String, dynamic>> get _platformRows =>
+      (_data?['platforms'] as List<dynamic>? ?? [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+
   Map<String, dynamic>? get _selectedStore {
     if (_storeId.isEmpty) return null;
     for (final row in _storeRows) {
@@ -186,6 +192,8 @@ class _AdminDailySalesCardState extends State<AdminDailySalesCard> {
     final orders = (summary['orders'] as num?)?.toInt() ?? 0;
     final average = (summary['averageOrderValue'] as num?)?.toDouble() ??
         (orders > 0 ? gross / orders : 0);
+    final cogs = (summary['foodCostCogsActual'] as num?)?.toDouble();
+    final fcPercent = (summary['foodCostPercent'] as num?)?.toDouble();
     final emptyMessage = _emptyStateMessage();
 
     return Card(
@@ -294,6 +302,20 @@ class _AdminDailySalesCardState extends State<AdminDailySalesCard> {
                     icon: Icons.receipt_long,
                     color: Colors.blue,
                   ),
+                  if (cogs != null && cogs > 0)
+                    _SummaryTile(
+                      label: 'COGS مخزون',
+                      value: '${cogs.toStringAsFixed(3)} د.ك',
+                      icon: Icons.restaurant,
+                      color: const Color(0xFFC62828),
+                    ),
+                  if (fcPercent != null && fcPercent > 0)
+                    _SummaryTile(
+                      label: 'فود كوست %',
+                      value: '${fcPercent.toStringAsFixed(1)}%',
+                      icon: Icons.pie_chart,
+                      color: burgundy,
+                    ),
                   _SummaryTile(
                     label: 'متوسط الطلب',
                     value: '${average.toStringAsFixed(3)} د.ك',
@@ -302,6 +324,61 @@ class _AdminDailySalesCardState extends State<AdminDailySalesCard> {
                   ),
                 ],
               ),
+              const SizedBox(height: 18),
+              const Text(
+                'مبيعات كل قناة / منصة',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'مستقل عن طريقة الدفع (كاش، K-Net، ومض)',
+                style: TextStyle(fontSize: 12, color: Color(0xFF666666)),
+              ),
+              const SizedBox(height: 10),
+              if (_platformRows.isEmpty)
+                const Text(
+                  'لا توجد مبيعات حسب القناة في هذه الفترة',
+                  style: TextStyle(color: Color(0xFF888888)),
+                )
+              else
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    headingRowHeight: 40,
+                    columns: const [
+                      DataColumn(label: Text('القناة')),
+                      DataColumn(label: Text('الطلبات')),
+                      DataColumn(label: Text('إجمالي المبيعات')),
+                      DataColumn(label: Text('الصافي')),
+                    ],
+                    rows: _platformRows.map((row) {
+                      final platform = _platformFromRow(row);
+                      final rowGross =
+                          (row['grossRevenue'] as num?)?.toDouble() ?? 0;
+                      final rowNet = (row['netRevenue'] as num?)?.toDouble() ?? 0;
+                      final rowOrders = (row['orders'] as num?)?.toInt() ?? 0;
+                      final label =
+                          row['labelAr']?.toString() ?? row['name']?.toString() ?? platform.name;
+                      return DataRow(
+                        cells: [
+                          DataCell(
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SalesPlatformBadge(platform: platform),
+                                const SizedBox(width: 8),
+                                Text(label),
+                              ],
+                            ),
+                          ),
+                          DataCell(Text('$rowOrders')),
+                          DataCell(Text('${rowGross.toStringAsFixed(3)} د.ك')),
+                          DataCell(Text('${rowNet.toStringAsFixed(3)} د.ك')),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
               const SizedBox(height: 18),
               const Text(
                 'مقارنة المتاجر',

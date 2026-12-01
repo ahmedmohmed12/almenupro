@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../services/api_service.dart';
 import '../../../services/inventory_api_service.dart';
+import '../../inventory/purchase_line_uom_fields.dart';
 import 'inventory_theme.dart';
 
 enum _WasteLineKind { item, menu }
@@ -11,6 +12,7 @@ class _PurchaseLine {
       : qtyController = TextEditingController(text: '1'),
         costController = TextEditingController(text: '0');
   String? itemId;
+  String? purchaseUnitId;
   final TextEditingController qtyController;
   final TextEditingController costController;
 }
@@ -140,7 +142,8 @@ class _InventoryTransactionsPaneState extends State<InventoryTransactionsPane>
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return SizedBox.expand(
+      child: Column(
       children: [
         Material(
           color: Colors.white,
@@ -163,6 +166,7 @@ class _InventoryTransactionsPaneState extends State<InventoryTransactionsPane>
               ? const Center(child: CircularProgressIndicator(color: InventoryTheme.burgundy))
               : TabBarView(
                   controller: _tabs,
+                  physics: const ClampingScrollPhysics(),
                   children: [
                     _purchasesTab(),
                     _transfersTab(),
@@ -173,6 +177,7 @@ class _InventoryTransactionsPaneState extends State<InventoryTransactionsPane>
                 ),
         ),
       ],
+      ),
     );
   }
 
@@ -386,6 +391,7 @@ class _InventoryTransactionsPaneState extends State<InventoryTransactionsPane>
         line.itemId = row['itemId']?.toString();
         line.qtyController.text = '${row['qtyInPurchaseUom'] ?? row['qty'] ?? '1'}';
         line.costController.text = '${row['unitCostInPurchaseUom'] ?? row['unitCost'] ?? '0'}';
+        line.purchaseUnitId = row['purchaseUnitId']?.toString();
         lines.add(line);
       }
     }
@@ -446,6 +452,8 @@ class _InventoryTransactionsPaneState extends State<InventoryTransactionsPane>
                       'itemId': line.itemId,
                       'qtyInPurchaseUom': double.tryParse(line.qtyController.text) ?? 0,
                       'unitCostInPurchaseUom': double.tryParse(line.costController.text) ?? 0,
+                      if (line.purchaseUnitId != null && line.purchaseUnitId!.isNotEmpty)
+                        'purchaseUnitId': line.purchaseUnitId,
                     });
                   }
                   final payload = {
@@ -479,6 +487,14 @@ class _InventoryTransactionsPaneState extends State<InventoryTransactionsPane>
     );
   }
 
+  Map<String, dynamic>? _itemById(String? id) {
+    if (id == null) return null;
+    for (final row in widget.stockItems) {
+      if (row['id']?.toString() == id) return row;
+    }
+    return null;
+  }
+
   List<Widget> _buildPurchaseLineEditors(List<_PurchaseLine> lines, void Function(void Function()) setLocal) {
     return List.generate(lines.length, (i) {
       final line = lines[i];
@@ -488,16 +504,16 @@ class _InventoryTransactionsPaneState extends State<InventoryTransactionsPane>
           padding: const EdgeInsets.all(8),
           child: Column(
             children: [
-              _itemDropdown(line.itemId, (v) => setLocal(() => line.itemId = v)),
-              TextField(
-                controller: line.qtyController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'كمية الشراء', border: OutlineInputBorder()),
-              ),
-              TextField(
-                controller: line.costController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'سعر الوحدة', border: OutlineInputBorder()),
+              _itemDropdown(line.itemId, (v) => setLocal(() {
+                    line.itemId = v;
+                    line.purchaseUnitId = null;
+                  })),
+              PurchaseLineUomFields(
+                item: _itemById(line.itemId),
+                qtyController: line.qtyController,
+                costController: line.costController,
+                purchaseUnitId: line.purchaseUnitId,
+                onPurchaseUnitChanged: (v) => line.purchaseUnitId = v,
               ),
               Align(
                 alignment: Alignment.centerLeft,

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../models/cashier_shift_expense.dart';
 import '../models/kitchen_void_liability.dart';
 import '../models/pos_approval_request.dart';
 import '../models/pos_permission_catalog.dart';
@@ -884,6 +885,215 @@ class PosOperationsService extends ChangeNotifier {
     if (response.statusCode != 200) {
       throw Exception(_readError(response, 'فشل إلغاء الطلب'));
     }
+  }
+
+  Future<({List<CashierShiftExpense> expenses, List<CashierExpenseCategory> categories})>
+      fetchShiftDrawerExpenses(String shiftId) async {
+    final response = await http
+        .get(
+          _posUri('/pos/shifts/${Uri.encodeComponent(shiftId)}/expenses'),
+          headers: _headers,
+        )
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw Exception(_readError(response, 'فشل تحميل مصروفات الدرج'));
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      return (
+        expenses: const <CashierShiftExpense>[],
+        categories: const <CashierExpenseCategory>[],
+      );
+    }
+    final rawList = decoded['expenses'];
+    final rawCats = decoded['categories'];
+    final expenses = rawList is List
+        ? rawList
+            .whereType<Map>()
+            .map((row) => CashierShiftExpense.fromJson(Map<String, dynamic>.from(row)))
+            .toList()
+        : <CashierShiftExpense>[];
+    final categories = rawCats is List
+        ? rawCats
+            .whereType<Map>()
+            .map((row) => CashierExpenseCategory.fromJson(Map<String, dynamic>.from(row)))
+            .toList()
+        : <CashierExpenseCategory>[];
+    return (expenses: expenses, categories: categories);
+  }
+
+  Future<CashierShiftExpense> createShiftDrawerExpense({
+    required String shiftId,
+    required String categoryId,
+    required double amount,
+    String note = '',
+    String? receiptUrl,
+  }) async {
+    final response = await http
+        .post(
+          _posUri('/pos/shifts/${Uri.encodeComponent(shiftId)}/expenses'),
+          headers: _headers,
+          body: jsonEncode({
+            'categoryId': categoryId,
+            'amount': amount,
+            if (note.trim().isNotEmpty) 'note': note.trim(),
+            if (receiptUrl != null && receiptUrl.trim().isNotEmpty)
+              'receiptUrl': receiptUrl.trim(),
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      throw Exception(_readError(response, 'فشل إضافة المصروف'));
+    }
+    final decoded = jsonDecode(response.body);
+    final raw = decoded is Map ? decoded['expense'] : decoded;
+    if (raw is! Map) throw Exception('استجابة غير متوقعة');
+    return CashierShiftExpense.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  Future<CashierShiftExpense> patchShiftDrawerExpense({
+    required String shiftId,
+    required String expenseId,
+    required Map<String, dynamic> body,
+  }) async {
+    final response = await http
+        .patch(
+          _posUri(
+            '/pos/shifts/${Uri.encodeComponent(shiftId)}/expenses/${Uri.encodeComponent(expenseId)}',
+          ),
+          headers: _headers,
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw Exception(_readError(response, 'فشل تعديل المصروف'));
+    }
+    final decoded = jsonDecode(response.body);
+    final raw = decoded is Map ? decoded['expense'] : decoded;
+    if (raw is! Map) throw Exception('استجابة غير متوقعة');
+    return CashierShiftExpense.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  Future<void> deleteShiftDrawerExpense({
+    required String shiftId,
+    required String expenseId,
+  }) async {
+    final response = await http
+        .delete(
+          _posUri(
+            '/pos/shifts/${Uri.encodeComponent(shiftId)}/expenses/${Uri.encodeComponent(expenseId)}',
+          ),
+          headers: _headers,
+        )
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200 && response.statusCode != 204) {
+      throw Exception(_readError(response, 'فشل حذف المصروف'));
+    }
+  }
+
+  Future<({List<CashierShiftExpense> expenses, List<CashierExpenseCategory> categories})>
+      fetchPendingCashierExpenseApprovals({
+    String? cashierId,
+    String? from,
+    String? to,
+  }) async {
+    final response = await http
+        .get(
+          Uri.parse('${ApiService.baseUrl}/expenses/pending-approvals').replace(
+            queryParameters: {
+              if (SuperAdminScopeService.instance.effectiveRestaurantId.isNotEmpty)
+                'restaurant_id': SuperAdminScopeService.instance.effectiveRestaurantId,
+              if (cashierId != null && cashierId.isNotEmpty) 'cashierId': cashierId,
+              if (from != null && from.isNotEmpty) 'from': from,
+              if (to != null && to.isNotEmpty) 'to': to,
+            },
+          ),
+          headers: _headers,
+        )
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw Exception(_readError(response, 'فشل تحميل طلبات الاعتماد'));
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      return (
+        expenses: const <CashierShiftExpense>[],
+        categories: const <CashierExpenseCategory>[],
+      );
+    }
+    final rawList = decoded['expenses'];
+    final rawCats = decoded['categories'];
+    final expenses = rawList is List
+        ? rawList
+            .whereType<Map>()
+            .map((row) => CashierShiftExpense.fromJson(Map<String, dynamic>.from(row)))
+            .toList()
+        : <CashierShiftExpense>[];
+    final categories = rawCats is List
+        ? rawCats
+            .whereType<Map>()
+            .map((row) => CashierExpenseCategory.fromJson(Map<String, dynamic>.from(row)))
+            .toList()
+        : <CashierExpenseCategory>[];
+    return (expenses: expenses, categories: categories);
+  }
+
+  Future<CashierShiftExpense> approveCashierDrawerExpense(
+    String expenseId, {
+    String? categoryId,
+    String? note,
+  }) async {
+    final response = await http
+        .post(
+          Uri.parse('${ApiService.baseUrl}/expenses/${Uri.encodeComponent(expenseId)}/approve')
+              .replace(
+            queryParameters: {
+              if (SuperAdminScopeService.instance.effectiveRestaurantId.isNotEmpty)
+                'restaurant_id': SuperAdminScopeService.instance.effectiveRestaurantId,
+            },
+          ),
+          headers: _headers,
+          body: jsonEncode({
+            if (categoryId != null) 'categoryId': categoryId,
+            if (note != null) 'note': note,
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw Exception(_readError(response, 'فشل اعتماد المصروف'));
+    }
+    final decoded = jsonDecode(response.body);
+    final raw = decoded is Map ? decoded['expense'] : decoded;
+    if (raw is! Map) throw Exception('استجابة غير متوقعة');
+    await fetchCurrentShift(cashierId: _activeShift?.cashierId);
+    return CashierShiftExpense.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  Future<CashierShiftExpense> rejectCashierDrawerExpense(
+    String expenseId, {
+    required String reason,
+  }) async {
+    final response = await http
+        .post(
+          Uri.parse('${ApiService.baseUrl}/expenses/${Uri.encodeComponent(expenseId)}/reject')
+              .replace(
+            queryParameters: {
+              if (SuperAdminScopeService.instance.effectiveRestaurantId.isNotEmpty)
+                'restaurant_id': SuperAdminScopeService.instance.effectiveRestaurantId,
+            },
+          ),
+          headers: _headers,
+          body: jsonEncode({'rejectionReason': reason.trim()}),
+        )
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw Exception(_readError(response, 'فشل رفض المصروف'));
+    }
+    final decoded = jsonDecode(response.body);
+    final raw = decoded is Map ? decoded['expense'] : decoded;
+    if (raw is! Map) throw Exception('استجابة غير متوقعة');
+    await fetchCurrentShift(cashierId: _activeShift?.cashierId);
+    return CashierShiftExpense.fromJson(Map<String, dynamic>.from(raw));
   }
 
   String _readError(http.Response response, String fallback) {

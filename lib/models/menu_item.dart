@@ -146,6 +146,8 @@ class MenuItem {
   final double? profitMargin;
   final List<MenuOption> options;
   final List<int> linkedItemIds;
+  /// Optional per-channel overrides; empty values fall back to [price].
+  final Map<String, double> platformPrices;
 
   MenuItem({
     required this.id,
@@ -175,6 +177,7 @@ class MenuItem {
     this.profitMargin,
     this.options = const [],
     this.linkedItemIds = const [],
+    this.platformPrices = const {},
   });
 
   bool get hasCustomizations =>
@@ -288,6 +291,7 @@ class MenuItem {
           .map((option) => MenuOption.fromMap(Map<String, dynamic>.from(option)))
           .toList(),
       linkedItemIds: _parseLinkedItemIds(json),
+      platformPrices: _parsePlatformPrices(json),
     );
   }
 
@@ -332,6 +336,22 @@ class MenuItem {
     if (value is int) return value;
     if (value is num) return value.toInt();
     return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  static Map<String, double> _parsePlatformPrices(Map<String, dynamic> json) {
+    final raw = json['platformPrices'] ?? json['platform_prices'];
+    if (raw is! Map) return const {};
+    final out = <String, double>{};
+    for (final entry in raw.entries) {
+      final key = entry.key.toString().trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+      if (key.isEmpty) continue;
+      final value = entry.value;
+      final amount =
+          value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '');
+      if (amount == null || amount <= 0) continue;
+      out[key] = double.parse(amount.toStringAsFixed(3));
+    }
+    return out;
   }
 
   static List<int> _parseLinkedItemIds(Map<String, dynamic> json) {
@@ -406,7 +426,21 @@ class MenuItem {
           .map((option) => MenuOption.fromMap(Map<String, dynamic>.from(option)))
           .toList(),
       linkedItemIds: _parseLinkedItemIds(map),
+      platformPrices: _parsePlatformPrices(map),
     );
+  }
+
+  double unitPriceForChannel(String? channelId) {
+    final channel = (channelId ?? '').trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+    if (channel.isNotEmpty) {
+      final override = platformPrices[channel];
+      if (override != null && override > 0) return override;
+      final posAlias = platformPrices['pos'];
+      if (channel.startsWith('pos_') && posAlias != null && posAlias > 0) {
+        return posAlias;
+      }
+    }
+    return price;
   }
 
   Map<String, dynamic> toJson() {
@@ -449,6 +483,10 @@ class MenuItem {
         'options': options.map((option) => option.toMap()).toList(),
       if (linkedItemIds.isNotEmpty) 'linkedItemIds': linkedItemIds,
       if (linkedItemIds.isNotEmpty) 'linked_item_ids': linkedItemIds,
+      if (platformPrices.isNotEmpty) ...{
+        'platformPrices': platformPrices,
+        'platform_prices': platformPrices,
+      },
     };
   }
 
@@ -474,7 +512,8 @@ class MenuItem {
       'isAvailable': isAvailable,
       'showOnWebsite': showOnWebsite,
       'displayOrder': displayOrder,
-      if (linkedItemIds.isNotEmpty) 'linkedItemIds': linkedItemIds,
+      if (linkedItemIds.isNotEmpty)       'linkedItemIds': linkedItemIds,
+      if (platformPrices.isNotEmpty) 'platformPrices': platformPrices,
     };
   }
 
@@ -518,6 +557,7 @@ class MenuItem {
       profitMargin: profitMargin,
       options: options,
       linkedItemIds: linkedItemIds,
+      platformPrices: platformPrices,
     );
   }
 }

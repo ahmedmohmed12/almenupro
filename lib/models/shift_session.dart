@@ -10,6 +10,10 @@ class ShiftSummary {
     this.discountTotal = 0,
     this.refundTotal = 0,
     this.deliveryExpenses = 0,
+    this.pendingDrawerExpenses = 0,
+    this.approvedDrawerExpenses = 0,
+    this.rejectedDrawerExpenses = 0,
+    this.cashShortageFromRejectedExpenses = 0,
     this.expectedCash = 0,
     this.actualCash = 0,
     this.discrepancy = 0,
@@ -38,6 +42,10 @@ class ShiftSummary {
   final double discountTotal;
   final double refundTotal;
   final double deliveryExpenses;
+  final double pendingDrawerExpenses;
+  final double approvedDrawerExpenses;
+  final double rejectedDrawerExpenses;
+  final double cashShortageFromRejectedExpenses;
   final double expectedCash;
   final double actualCash;
   final double discrepancy;
@@ -90,6 +98,15 @@ class ShiftSummary {
       discountTotal: asDouble(const ['discountTotal', 'discount_total']),
       refundTotal: asDouble(const ['refundTotal', 'refund_total']),
       deliveryExpenses: asDouble(const ['deliveryExpenses', 'delivery_expenses']),
+      pendingDrawerExpenses:
+          asDouble(const ['pendingDrawerExpenses', 'pending_drawer_expenses']),
+      approvedDrawerExpenses:
+          asDouble(const ['approvedDrawerExpenses', 'approved_drawer_expenses']),
+      rejectedDrawerExpenses:
+          asDouble(const ['rejectedDrawerExpenses', 'rejected_drawer_expenses']),
+      cashShortageFromRejectedExpenses: asDouble(
+        const ['cashShortageFromRejectedExpenses', 'cash_shortage_from_rejected'],
+      ),
       expectedCash: asDouble(const ['expectedCash', 'expected_cash']),
       actualCash: asDouble(const ['actualCash', 'actual_cash']),
       discrepancy: asDouble(const ['discrepancy']),
@@ -125,6 +142,10 @@ class ShiftSummary {
         'discountTotal': discountTotal,
         'refundTotal': refundTotal,
         'deliveryExpenses': deliveryExpenses,
+        'pendingDrawerExpenses': pendingDrawerExpenses,
+        'approvedDrawerExpenses': approvedDrawerExpenses,
+        'rejectedDrawerExpenses': rejectedDrawerExpenses,
+        'cashShortageFromRejectedExpenses': cashShortageFromRejectedExpenses,
         'expectedCash': expectedCash,
         'actualCash': actualCash,
         'discrepancy': discrepancy,

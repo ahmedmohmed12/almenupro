@@ -6,6 +6,36 @@ import 'admin_auth_service.dart';
 import 'api_service.dart';
 import 'super_admin_scope_service.dart';
 
+/// Raised when PATCH/DELETE on inventory items is blocked (history, sensitive UOM).
+class InventoryItemMutationException implements Exception {
+  InventoryItemMutationException(this.message, {this.errorCode, this.warnings, this.usage});
+
+  final String message;
+  final String? errorCode;
+  final List<dynamic>? warnings;
+  final Map<String, dynamic>? usage;
+
+  factory InventoryItemMutationException.fromResponse(http.Response response) {
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map) {
+        return InventoryItemMutationException(
+          decoded['error']?.toString() ?? 'فشلت العملية',
+          errorCode: decoded['errorCode']?.toString(),
+          warnings: decoded['warnings'] is List ? decoded['warnings'] as List : null,
+          usage: decoded['usage'] is Map
+              ? Map<String, dynamic>.from(decoded['usage'] as Map)
+              : null,
+        );
+      }
+    } catch (_) {}
+    return InventoryItemMutationException('فشلت العملية (${response.statusCode})');
+  }
+
+  @override
+  String toString() => message;
+}
+
 /// REST client for `/api/inventory/*` (Foodics-style AVCO module).
 class InventoryApiService {
   InventoryApiService._();
@@ -66,9 +96,19 @@ class InventoryApiService {
     return decoded['inventoryEnabled'] == true;
   }
 
-  Future<List<Map<String, dynamic>>> fetchItems({String? restaurantId}) async {
+  Future<List<Map<String, dynamic>>> fetchItems({
+    String? restaurantId,
+    bool includeArchived = false,
+  }) async {
     final response = await http
-        .get(_uri('/inventory/items', restaurantId: restaurantId), headers: _headers)
+        .get(
+          _uri(
+            '/inventory/items',
+            restaurantId: restaurantId,
+            query: includeArchived ? const {'includeArchived': '1'} : null,
+          ),
+          headers: _headers,
+        )
         .timeout(const Duration(seconds: 45));
     if (response.statusCode == 403) {
       throw _fail(response, 'المخزون غير مفعّل');
@@ -78,6 +118,57 @@ class InventoryApiService {
     final raw = decoded is Map ? decoded['items'] : decoded;
     if (raw is! List) return const [];
     return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  Future<Map<String, dynamic>> fetchItemUsage(
+    String itemId, {
+    String? restaurantId,
+  }) async {
+    final response = await http
+        .get(
+          _uri('/inventory/items/$itemId/usage', restaurantId: restaurantId),
+          headers: _headers,
+        )
+        .timeout(const Duration(seconds: 45));
+    if (response.statusCode != 200) {
+      throw _fail(response, 'فشل تحميل ارتباطات المادة');
+    }
+    final decoded = jsonDecode(response.body);
+    return Map<String, dynamic>.from(decoded as Map);
+  }
+
+  Future<Map<String, dynamic>> patchItem(
+    String itemId,
+    Map<String, dynamic> body, {
+    String? restaurantId,
+  }) async {
+    final response = await http
+        .patch(
+          _uri('/inventory/items/$itemId', restaurantId: restaurantId),
+          headers: _headers,
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 60));
+    if (response.statusCode != 200) {
+      throw InventoryItemMutationException.fromResponse(response);
+    }
+    final decoded = jsonDecode(response.body);
+    return Map<String, dynamic>.from(decoded as Map);
+  }
+
+  Future<void> deleteItem(
+    String itemId, {
+    String? restaurantId,
+  }) async {
+    final response = await http
+        .delete(
+          _uri('/inventory/items/$itemId', restaurantId: restaurantId),
+          headers: _headers,
+        )
+        .timeout(const Duration(seconds: 60));
+    if (response.statusCode != 200) {
+      throw InventoryItemMutationException.fromResponse(response);
+    }
   }
 
   Future<Map<String, dynamic>> createItem(

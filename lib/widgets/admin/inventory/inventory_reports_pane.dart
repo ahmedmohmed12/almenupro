@@ -114,7 +114,8 @@ class _InventoryReportsPaneState extends State<InventoryReportsPane> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return SizedBox.expand(
+      child: Column(
       children: [
         Material(
           color: Colors.white,
@@ -217,6 +218,7 @@ class _InventoryReportsPaneState extends State<InventoryReportsPane> {
             ),
           ),
       ],
+      ),
     );
   }
 

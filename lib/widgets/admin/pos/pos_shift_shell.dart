@@ -14,7 +14,9 @@ import '../../../services/admin_order_monitor_service.dart';
 import '../../../services/incoming_order_auto_accept_service.dart';
 import '../../../services/offline/pos_sync_service.dart';
 import '../../../services/pos_operations_service.dart';
+import '../../../services/pos_print_user_feedback.dart';
 import '../../../services/pos_security_service.dart';
+import '../admin_corner_toast.dart';
 import '../../../services/api_service.dart';
 import '../../../services/dining_tables_service.dart';
 import '../../../services/restaurant_settings_service.dart';
@@ -22,6 +24,7 @@ import '../../../utils/admin_route_nav.dart';
 import '../../language_toggle_button.dart';
 import '../admin_pos_panel.dart';
 import 'pos_close_shift_dialog.dart';
+import 'pos_drawer_expenses_page.dart';
 import 'pos_layout.dart';
 import 'pos_approvals_page.dart';
 import 'pos_kitchen_void_liabilities_page.dart';
@@ -93,6 +96,14 @@ class _PosShiftShellState extends State<PosShiftShell> {
       _onShiftReadinessWarning,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _onOrderFocusChanged());
+    PosPrintUserFeedback.onMessage = (message, {isError = false}) {
+      if (!mounted) return;
+      if (isError) {
+        AdminCornerToast.error(context, message);
+      } else {
+        AdminCornerToast.success(context, message);
+      }
+    };
   }
 
   static bool _posUrlControlsRoute() {
@@ -153,6 +164,9 @@ class _PosShiftShellState extends State<PosShiftShell> {
     _pinController.dispose();
     _openingFloatController.dispose();
     PosSecurityService.instance.dispose();
+    if (PosPrintUserFeedback.onMessage != null) {
+      PosPrintUserFeedback.onMessage = null;
+    }
     super.dispose();
   }
 
@@ -486,6 +500,9 @@ class _PosShiftShellState extends State<PosShiftShell> {
       PosRoute.menu => const PosMenuPage(),
       PosRoute.approvals => const PosApprovalsPage(),
       PosRoute.kitchenVoidLiabilities => const PosKitchenVoidLiabilitiesPage(),
+      PosRoute.drawerExpenses => _shift == null
+          ? const Center(child: Text('افتح وردية أولاً'))
+          : PosDrawerExpensesPage(shift: _shift!),
       PosRoute.dineIn => ColoredBox(
         color: const Color(0xFFF4F6F8),
         child: PosDineInPage(

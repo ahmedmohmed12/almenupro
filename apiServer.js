@@ -16,6 +16,7 @@ const {
   isCashier,
   isKitchen,
   isDriver,
+  isPurchaserStaff,
   canAccessRestaurant,
   resolveRestaurantId,
   authError,
@@ -87,7 +88,15 @@ const {
   syncCategoriesFromItemNames,
 } = require('./lib/menuCategories');
 const { assignTargetKitchen, findKitchenByLogin, orderTargetKitchenId } = require('./lib/kitchenRouting');
-const { handleTableRoutes, normalizeFeatures, isKitchenManagementEnabled, isTableManagementEnabled, isDeliveryManagementEnabled, isInventoryEnabled } = require('./lib/tableRoutes');
+const {
+  handleTableRoutes,
+  normalizeFeatures,
+  mergeRestaurantSubscriptionFeatures,
+  isKitchenManagementEnabled,
+  isTableManagementEnabled,
+  isDeliveryManagementEnabled,
+  isInventoryEnabled,
+} = require('./lib/tableRoutes');
 const {
   stampKitchenSent,
   normalizeKitchenLine,
@@ -98,6 +107,9 @@ const { applyGuestOrderToTable } = require('./lib/diningTables');
 const { handleReviewRoutes } = require('./lib/reviewRoutes');
 const { handleOrderRatingRoutes, createRatingToken } = require('./lib/orderRating');
 const { handleExpenseRoutes } = require('./lib/expenseRoutes');
+const { handleCashierShiftExpenseRoutes } = require('./lib/cashierShiftExpenseRoutes');
+const { handleWamdPaymentRoutes } = require('./lib/wamdPaymentRoutes');
+const { upsertWamdPaymentForOrder } = require('./lib/wamdPaymentService');
 const { handleInventoryRoutes } = require('./lib/inventoryRoutes');
 const { maybeQueueInventoryDeduction } = require('./lib/inventory/inventoryHooks');
 const { handleSignupRoutes } = require('./lib/signupRoutes');
@@ -127,6 +139,7 @@ const {
 } = require('./lib/platformHistoryView');
 const { frozenOrderFinancials, matchDeliveryZone } = require('./lib/zoneAddressMatch');
 const { computeFoodCostReport } = require('./lib/foodCostReportAnalytics');
+const { buildInventoryAnalyticsContext } = require('./lib/analyticsInventoryContext');
 const { computeUpsellAnalytics, normalizeIncomingEvent, trimEvents } = require('./lib/upsellAnalytics');
 const { previewEarnedCashback, applyLoyaltyCashbackToOrder, redeemCustomerWallet, normalizeLoyaltySettings, isDeliveredStatus } = require('./lib/loyaltyCashback');
 const { normalizeOffer, isOfferLive, collectOfferIdsFromOrder, evaluateOfferUsage, findExhaustedOfferIds, repriceOrderIfOffersExhausted, assertOffersUsageAllowed, OFFER_USAGE_LIMIT_MESSAGE } = require('./lib/offers');
@@ -364,6 +377,10 @@ function publicRestaurant(entry) {
     kitchenManagementEnabled: isKitchenManagementEnabled(entry),
     deliveryManagementEnabled: isDeliveryManagementEnabled(entry),
     inventoryEnabled: isInventoryEnabled(entry),
+    inventoryFeatureEnabled: features.inventoryEnabled,
+    tableManagementFeatureEnabled: features.tableManagement,
+    kitchenManagementFeatureEnabled: features.kitchenManagement,
+    deliveryManagementFeatureEnabled: features.deliveryManagement,
     tableManagement: features.tableManagement,
     kitchenManagement: features.kitchenManagement,
     deliveryManagement: features.deliveryManagement,
@@ -520,7 +537,8 @@ function normalizeIncomingItem(body, restaurantId, existing = {}) {
     delete normalized.original_price;
   }
   applyCostPriceFields(normalized, body, existing);
-  return normalized;
+  const { normalizeItemPlatformPricesFields } = require('./lib/menuPlatformPricing');
+  return normalizeItemPlatformPricesFields(normalized);
 }
 
 function itemMatchesId(item, itemId) {
@@ -572,6 +590,10 @@ function posDeps() {
     },
     readKitchenVoidLiabilities: () => extraStore.kitchenVoidLiabilities.read(),
     writeKitchenVoidLiabilities: (value) => extraStore.kitchenVoidLiabilities.write(value),
+    readCashierShiftExpenses: () => extraStore.cashierShiftExpenses.read(),
+    writeCashierShiftExpenses: (value) => extraStore.cashierShiftExpenses.write(value),
+    readWamdPayments: () => extraStore.wamdPayments.read(),
+    writeWamdPayments: (value) => extraStore.wamdPayments.write(value),
     rememberMenuProCustomer,
   };
 }
@@ -750,6 +772,21 @@ async function vercelHandler(req, res) {
 }
 
 async function routeRequest(req, res, url, pathname) {
+  if (pathname.startsWith('/api/')) {
+    const purchaserAuth = parseAuthHeader(req);
+    if (purchaserAuth && isPurchaserStaff(purchaserAuth)) {
+      const { isPurchaserBlockedAdminPath } = require('./lib/inventory/inventoryRouteAccess');
+      if (isPurchaserBlockedAdminPath(pathname, req.method)) {
+        applyCorsHeaders(req, res);
+        sendJson(res, 403, {
+          error: 'دور المشتريات محصور بفواتير الشراء واستلام المخزون فقط',
+          code: 'PURCHASER_FORBIDDEN',
+        });
+        return true;
+      }
+    }
+  }
+
   if (await handlePosRoutes(req, res, url, posDeps())) {
     return true;
   }
@@ -885,6 +922,45 @@ async function routeRequest(req, res, url, pathname) {
     return true;
   }
 
+  if (
+    await handleCashierShiftExpenseRoutes(req, res, url, {
+      readBody,
+      sendJson,
+      authError,
+      requireAuth,
+      assertRestaurantAccess,
+      resolveScopedRestaurantId,
+      filterByRestaurant,
+      readCashierShiftExpenses: () => extraStore.cashierShiftExpenses.read(),
+      writeCashierShiftExpenses: (value) => extraStore.cashierShiftExpenses.write(value),
+      readShiftSessions: () => extraStore.shiftSessions.read(),
+      writeShiftSessions: (value) => extraStore.shiftSessions.write(value),
+      readLedgerExpenses: () => dataStore.readExpenses(),
+      writeLedgerExpenses: (value) => dataStore.writeExpenses(value),
+    })
+  ) {
+    return true;
+  }
+
+  if (
+    await handleWamdPaymentRoutes(req, res, url, {
+      readBody,
+      sendJson,
+      authError,
+      requireAuth,
+      assertRestaurantAccess,
+      resolveScopedRestaurantId,
+      filterByRestaurant,
+      readWamdPayments: () => extraStore.wamdPayments.read(),
+      writeWamdPayments: (value) => extraStore.wamdPayments.write(value),
+      readOrders: () => dataStore.readOrders(),
+      writeOrders: (value) => dataStore.writeOrders(value),
+      readStaffUsers: () => dataStore.readStaffUsers(),
+    })
+  ) {
+    return true;
+  }
+
   if (await handleExpenseRoutes(req, res, url, {
     readBody,
     sendJson,
@@ -919,7 +995,15 @@ async function routeRequest(req, res, url, pathname) {
     readRestaurants: () => dataStore.readRestaurants(),
     readOrders: () => dataStore.readOrders(),
     rejectCashier: (auth, res, message) => {
-      if (isCashier(auth) || isKitchen(auth)) {
+      if (isKitchen(auth)) {
+        sendJson(res, 403, {
+          error: message || 'غير مسموح',
+          code: 'STATION_FORBIDDEN',
+        });
+        return true;
+      }
+      if (isPurchaserStaff(auth)) return false;
+      if (isCashier(auth)) {
         sendJson(res, 403, {
           error: message || 'غير مسموح للكاشير',
           code: 'STATION_FORBIDDEN',
@@ -1090,6 +1174,9 @@ async function routeRequest(req, res, url, pathname) {
       settingsMap.byRestaurant?.[restaurant.id]?.posRoles ||
         settingsMap.byRestaurant?.[restaurant.id]?.pos_roles,
     );
+    const staffPermissions = isKitchenRole || isDriverRole
+      ? {}
+      : resolveStaffPermissions(staff, posRoles);
     const token = loginCashierSession({
       restaurantId: restaurant.id,
       restaurantName: restaurant.name,
@@ -1099,6 +1186,8 @@ async function routeRequest(req, res, url, pathname) {
       kitchenName: isKitchenRole ? kitchenName : null,
       asKitchen: isKitchenRole,
       asDriver: isDriverRole,
+      roleId: staff.roleId || staff.role_id,
+      permissions: staffPermissions,
     });
     sendJson(res, 200, {
       token,
@@ -1110,7 +1199,7 @@ async function routeRequest(req, res, url, pathname) {
       kitchenId: isKitchenRole ? kitchenId || null : null,
       kitchenName: isKitchenRole ? kitchenName : null,
       staff: sanitizeStaffPublic(staff),
-      permissions: isKitchenRole || isDriverRole ? {} : resolveStaffPermissions(staff, posRoles),
+      permissions: staffPermissions,
       posRole: isKitchenRole || isDriverRole ? null : findRoleById(posRoles, staff.roleId || staff.role_id),
     });
     return true;
@@ -1386,33 +1475,7 @@ async function routeRequest(req, res, url, pathname) {
         body.subscriptionExpiresAt ?? body.subscription_expires_at ?? current.subscriptionExpiresAt;
       next.subscriptionNotes =
         body.subscriptionNotes ?? body.subscription_notes ?? current.subscriptionNotes ?? '';
-      const tableEnabled =
-        body.tableManagement ??
-        body.tableManagementEnabled ??
-        body.features?.tableManagement ??
-        body.features?.table_management;
-      const kitchenEnabled =
-        body.kitchenManagement ??
-        body.kitchenManagementEnabled ??
-        body.features?.kitchenManagement ??
-        body.features?.kitchen_management;
-      const deliveryEnabled =
-        body.deliveryManagement ??
-        body.deliveryManagementEnabled ??
-        body.features?.deliveryManagement ??
-        body.features?.delivery_management;
-      const inventoryEnabled =
-        body.inventoryEnabled ??
-        body.inventory_enabled ??
-        body.features?.inventoryEnabled ??
-        body.features?.inventory_enabled;
-      next.features = {
-        ...normalizeFeatures(current.features),
-        ...(tableEnabled !== undefined ? { tableManagement: tableEnabled === true } : {}),
-        ...(kitchenEnabled !== undefined ? { kitchenManagement: kitchenEnabled === true } : {}),
-        ...(deliveryEnabled !== undefined ? { deliveryManagement: deliveryEnabled === true } : {}),
-        ...(inventoryEnabled !== undefined ? { inventoryEnabled: inventoryEnabled === true } : {}),
-      };
+      next.features = mergeRestaurantSubscriptionFeatures(body, current.features);
     } else {
       next.subscriptionPlan = current.subscriptionPlan;
       next.subscriptionStatus = current.subscriptionStatus;
@@ -2320,12 +2383,39 @@ async function routeRequest(req, res, url, pathname) {
         if (lock?.violations?.length) {
           Object.assign(merged, stampOrderKitchenVoidNotice(merged, lock.violations));
         }
+        let patchedPayload = merged;
+        const paymentApplied = applyOrderPaymentsFromBody(patchedPayload, body);
+        if (paymentApplied.ok && paymentApplied.order) {
+          patchedPayload = { ...patchedPayload, ...paymentApplied.order };
+        }
+        try {
+          const wamdRestaurantId =
+            patchedPayload.restaurant_id ||
+            patchedPayload.restaurantId ||
+            restaurantId;
+          const wamdSync = await upsertWamdPaymentForOrder({
+            order: patchedPayload,
+            restaurantId: wamdRestaurantId,
+            readWamdPayments: () => extraStore.wamdPayments.read(),
+            writeWamdPayments: (value) => extraStore.wamdPayments.write(value),
+          });
+          if (wamdSync.order) patchedPayload = wamdSync.order;
+        } catch (wamdError) {
+          if (wamdError && wamdError.code) {
+            sendJson(res, 400, {
+              error: wamdError.message,
+              code: wamdError.code,
+            });
+            return true;
+          }
+          throw wamdError;
+        }
         const patched = await dataStore.patchOrderById(
           duplicate.id,
-          merged,
+          patchedPayload,
           existingOrders,
         );
-        sendJson(res, 200, patched || merged);
+        sendJson(res, 200, patched || patchedPayload);
         return true;
       }
       sendJson(res, 200, duplicate);
@@ -2531,6 +2621,24 @@ async function routeRequest(req, res, url, pathname) {
       return true;
     }
     Object.assign(created, paymentApplied.order);
+    try {
+      const wamdSync = await upsertWamdPaymentForOrder({
+        order: created,
+        restaurantId,
+        readWamdPayments: () => extraStore.wamdPayments.read(),
+        writeWamdPayments: (value) => extraStore.wamdPayments.write(value),
+      });
+      if (wamdSync.order) Object.assign(created, wamdSync.order);
+    } catch (wamdError) {
+      if (wamdError && wamdError.code) {
+        sendJson(res, 400, {
+          error: wamdError.message,
+          code: wamdError.code,
+        });
+        return true;
+      }
+      throw wamdError;
+    }
     await dataStore.prependOrder(created, existingOrders);
     void maybeQueueInventoryDeduction(dataStore, {
       previous: null,
@@ -3085,14 +3193,42 @@ async function routeRequest(req, res, url, pathname) {
     return true;
   }
 
+  async function analyticsInventoryOpts(restaurantId, daysDefault) {
+    const days = Number(url.searchParams.get('days') || daysDefault);
+    try {
+      const ctx = await buildInventoryAnalyticsContext(dataStore, restaurantId, url.searchParams, {
+        days,
+      });
+      if (!ctx) return {};
+      return {
+        inventoryBlob: ctx.blob,
+        inventoryMoveSummary: ctx.moveSummary,
+        branchId: ctx.branchId,
+        startDate: ctx.range.startDate,
+        endDate: ctx.range.endDate,
+        days,
+      };
+    } catch (error) {
+      console.error('[analytics/inventory-context]', error?.message || error);
+      return {};
+    }
+  }
+
   if (pathname === '/api/analytics/daily-sales' && req.method === 'GET') {
     const auth = requireAuth(req, res);
     if (!auth) return true;
     const restaurantId = resolveReportRestaurantId(req, url, auth);
     if (!restaurantId || !assertRestaurantAccess(auth, restaurantId, authError, res)) return true;
+    const invOpts = await analyticsInventoryOpts(restaurantId, 1);
+    const settingsMap = await dataStore.readSettingsMap();
+    const settings = settingsMap.byRestaurant?.[restaurantId] || {};
+    const salesPlatforms =
+      settings.salesPlatforms || settings.sales_platforms || [];
     const report = computeDailySalesAnalytics(await dataStore.readOrders(), restaurantId, {
       days: Number(url.searchParams.get('days') || 1),
       storeId: url.searchParams.get('storeId') || url.searchParams.get('store_id') || '',
+      salesPlatforms,
+      ...invOpts,
     });
     const format = String(url.searchParams.get('format') || '').toLowerCase();
     if (format === 'csv') {
@@ -3126,12 +3262,11 @@ async function routeRequest(req, res, url, pathname) {
         typeof dataStore.readExpenses === 'function'
           ? await dataStore.readExpenses()
           : [];
+      const invOpts = await analyticsInventoryOpts(restaurantId, 30);
       sendJson(
         res,
         200,
-        computeProfitAndLoss(await dataStore.readOrders(), expenses, restaurantId, {
-          days: Number(url.searchParams.get('days') || 30),
-        }),
+        computeProfitAndLoss(await dataStore.readOrders(), expenses, restaurantId, invOpts),
       );
     } catch (error) {
       console.error('[analytics/pnl]', error?.message || error);
@@ -3145,6 +3280,7 @@ async function routeRequest(req, res, url, pathname) {
     if (!auth) return true;
     const restaurantId = resolveReportRestaurantId(req, url, auth);
     if (!restaurantId || !assertRestaurantAccess(auth, restaurantId, authError, res)) return true;
+    const invOpts = await analyticsInventoryOpts(restaurantId, 30);
     sendJson(
       res,
       200,
@@ -3153,8 +3289,8 @@ async function routeRequest(req, res, url, pathname) {
         filterByRestaurant(await dataStore.readItems(), restaurantId),
         restaurantId,
         {
-          days: Number(url.searchParams.get('days') || 30),
           mappings: await listMappings(restaurantId),
+          ...invOpts,
         },
       ),
     );

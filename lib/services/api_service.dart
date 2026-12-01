@@ -8,6 +8,8 @@ import '../models/customer.dart';
 import '../models/customer_checkout_profile.dart';
 import '../models/delivery_dispatch.dart';
 import '../models/delivery_zone.dart';
+import '../models/cashier_shift_expense.dart';
+import '../models/wamd_payment.dart';
 import '../models/expense.dart';
 import '../models/kitchen.dart';
 import '../models/loyalty_cashback.dart';
@@ -53,7 +55,7 @@ class ApiService {
   static String get baseUrl {
     const configured = String.fromEnvironment(
       'API_BASE_URL',
-      defaultValue: 'https://backend.u-menus.com/api',
+      defaultValue: 'https://almenupro-production.up.railway.app/api',
     );
     return configured;
   }
@@ -1108,7 +1110,7 @@ class ApiService {
         .timeout(_fetchTimeout);
 
     if (response.statusCode != 201 && response.statusCode != 200) {
-      throw Exception('فشل في إضافة الصنف (${response.statusCode})');
+      throw _exceptionFromResponse(response, 'فشل في إضافة الصنف');
     }
 
     final decoded = jsonDecode(response.body);
@@ -1124,16 +1126,20 @@ class ApiService {
     Map<String, dynamic> data,
   ) async {
     invalidateItemsCache();
+    final restaurantQuery = _restaurantQuery();
     final response = await http
         .put(
-          _uri('/items/$itemId'),
+          _uri('/items/$itemId', restaurantQuery),
           headers: _jsonHeaders,
-          body: jsonEncode(_itemPayload(data)),
+          body: jsonEncode({
+            ..._itemPayload(data),
+            ...restaurantQuery,
+          }),
         )
         .timeout(_fetchTimeout);
 
     if (response.statusCode != 200) {
-      throw Exception('فشل في تحديث الصنف (${response.statusCode})');
+      throw _exceptionFromResponse(response, 'فشل في تحديث الصنف');
     }
 
     final decoded = jsonDecode(response.body);
@@ -1147,11 +1153,14 @@ class ApiService {
   Future<void> deleteMenuItem(String itemId) async {
     invalidateItemsCache();
     final response = await http
-        .delete(_uri('/items/$itemId'), headers: _jsonHeaders)
+        .delete(
+          _uri('/items/$itemId', _restaurantQuery()),
+          headers: _jsonHeaders,
+        )
         .timeout(_fetchTimeout);
 
     if (response.statusCode != 200) {
-      throw Exception('فشل في حذف الصنف (${response.statusCode})');
+      throw _exceptionFromResponse(response, 'فشل في حذف الصنف');
     }
   }
 
@@ -1160,11 +1169,15 @@ class ApiService {
     bool isAvailable,
   ) async {
     invalidateItemsCache();
+    final restaurantQuery = _restaurantQuery();
     final response = await http
         .patch(
-          _uri('/items/$itemId/availability'),
+          _uri('/items/$itemId/availability', restaurantQuery),
           headers: _jsonHeaders,
-          body: jsonEncode({'isAvailable': isAvailable}),
+          body: jsonEncode({
+            'isAvailable': isAvailable,
+            ...restaurantQuery,
+          }),
         )
         .timeout(_fetchTimeout);
 
@@ -1225,6 +1238,25 @@ class ApiService {
       payload['original_price'] = originalPrice;
     }
 
+    final categoryId = data['categoryId'] ?? data['category_id'];
+    if (categoryId != null && categoryId.toString().isNotEmpty) {
+      payload['categoryId'] = categoryId;
+      payload['category_id'] = categoryId;
+    }
+    if (data['isStory'] == true || data['is_story'] == true) {
+      payload['isStory'] = true;
+      payload['is_story'] = true;
+    }
+    final webm = data['videoUrlWebm'] ?? data['video_url_webm'];
+    final mp4 = data['videoUrlMp4'] ?? data['video_url_mp4'];
+    if (webm != null && webm.toString().trim().isNotEmpty) {
+      payload['videoUrlWebm'] = webm;
+      payload['video_url_webm'] = webm;
+    }
+    if (mp4 != null && mp4.toString().trim().isNotEmpty) {
+      payload['videoUrlMp4'] = mp4;
+      payload['video_url_mp4'] = mp4;
+    }
     if (data['options'] != null) {
       payload['options'] = data['options'];
     }
@@ -1403,6 +1435,20 @@ class ApiService {
               'deliveryManagement': deliveryManagementEnabled,
             if (inventoryEnabled != null) 'inventoryEnabled': inventoryEnabled,
             if (location != null) 'location': location.toMap(),
+            if (tableManagementEnabled != null ||
+                kitchenManagementEnabled != null ||
+                deliveryManagementEnabled != null ||
+                inventoryEnabled != null)
+              'features': {
+                if (tableManagementEnabled != null)
+                  'tableManagement': tableManagementEnabled,
+                if (kitchenManagementEnabled != null)
+                  'kitchenManagement': kitchenManagementEnabled,
+                if (deliveryManagementEnabled != null)
+                  'deliveryManagement': deliveryManagementEnabled,
+                if (inventoryEnabled != null)
+                  'inventoryEnabled': inventoryEnabled,
+              },
           }),
         )
         .timeout(_fetchTimeout);
@@ -2551,6 +2597,9 @@ class ApiService {
     String? restaurantId,
     int days = 1,
     String storeId = '',
+    String? branchId,
+    String? startDate,
+    String? endDate,
   }) async {
     return _getJsonMap(
       '/analytics/daily-sales',
@@ -2558,6 +2607,9 @@ class ApiService {
         ..._restaurantQuery(restaurantId: restaurantId),
         'days': '$days',
         if (storeId.trim().isNotEmpty) 'storeId': storeId.trim(),
+        if (branchId != null && branchId.isNotEmpty) 'branch_id': branchId,
+        if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
+        if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
       },
     );
   }
@@ -2588,12 +2640,18 @@ class ApiService {
   Future<Map<String, dynamic>> fetchFoodCostReport({
     String? restaurantId,
     int days = 30,
+    String? branchId,
+    String? startDate,
+    String? endDate,
   }) async {
     return _getJsonMap(
       '/analytics/food-cost',
       query: {
         ..._restaurantQuery(restaurantId: restaurantId),
         'days': '$days',
+        if (branchId != null && branchId.isNotEmpty) 'branch_id': branchId,
+        if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
+        if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
       },
     );
   }
@@ -2601,12 +2659,18 @@ class ApiService {
   Future<PnlReport> fetchPnlReport({
     String? restaurantId,
     int days = 30,
+    String? branchId,
+    String? startDate,
+    String? endDate,
   }) async {
     final map = await _getJsonMap(
       '/analytics/pnl',
       query: {
         ..._restaurantQuery(restaurantId: restaurantId),
         'days': '$days',
+        if (branchId != null && branchId.isNotEmpty) 'branch_id': branchId,
+        if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
+        if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
       },
     );
     return PnlReport.fromJson(map);
@@ -2617,12 +2681,15 @@ class ApiService {
     String? category,
     String? from,
     String? to,
+    String? paymentSource,
   }) async {
     final query = {
       ..._restaurantQuery(restaurantId: restaurantId),
       if (category != null && category.isNotEmpty) 'category': category,
       if (from != null && from.isNotEmpty) 'from': from,
       if (to != null && to.isNotEmpty) 'to': to,
+      if (paymentSource != null && paymentSource.isNotEmpty)
+        'paymentSource': paymentSource,
     };
     final response = await http
         .get(_uri('/expenses', query), headers: _jsonHeaders)
@@ -2674,6 +2741,190 @@ class ApiService {
     if (response.statusCode != 200) {
       throw Exception('فشل حذف المصروف (${response.statusCode})');
     }
+  }
+
+  Future<({List<CashierShiftExpense> expenses, List<CashierExpenseCategory> categories})>
+      fetchPendingCashierExpenseApprovals({
+    String? restaurantId,
+    String? cashierId,
+    String? from,
+    String? to,
+  }) async {
+    final query = {
+      ..._restaurantQuery(restaurantId: restaurantId),
+      if (cashierId != null && cashierId.isNotEmpty) 'cashierId': cashierId,
+      if (from != null && from.isNotEmpty) 'from': from,
+      if (to != null && to.isNotEmpty) 'to': to,
+    };
+    final response = await http
+        .get(_uri('/expenses/pending-approvals', query), headers: _jsonHeaders)
+        .timeout(_fetchTimeout);
+    if (response.statusCode != 200) {
+      throw Exception('فشل تحميل طلبات اعتماد درج الكاشير (${response.statusCode})');
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      return (
+        expenses: const <CashierShiftExpense>[],
+        categories: const <CashierExpenseCategory>[],
+      );
+    }
+    final rawList = decoded['expenses'];
+    final rawCats = decoded['categories'];
+    return (
+      expenses: rawList is List
+          ? rawList
+              .whereType<Map>()
+              .map((row) => CashierShiftExpense.fromJson(Map<String, dynamic>.from(row)))
+              .toList()
+          : <CashierShiftExpense>[],
+      categories: rawCats is List
+          ? rawCats
+              .whereType<Map>()
+              .map((row) => CashierExpenseCategory.fromJson(Map<String, dynamic>.from(row)))
+              .toList()
+          : <CashierExpenseCategory>[],
+    );
+  }
+
+  Future<CashierShiftExpense> approveCashierDrawerExpense(
+    String expenseId, {
+    String? restaurantId,
+    String? categoryId,
+    String? note,
+  }) async {
+    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
+    final response = await http
+        .post(
+          _uri('/expenses/${Uri.encodeComponent(expenseId)}/approve', {
+            'restaurant_id': scoped,
+          }),
+          headers: _jsonHeaders,
+          body: jsonEncode({
+            if (categoryId != null) 'categoryId': categoryId,
+            if (note != null) 'note': note,
+          }),
+        )
+        .timeout(_fetchTimeout);
+    if (response.statusCode != 200) {
+      final message = _readApiError(response, 'فشل اعتماد المصروف');
+      throw Exception(message);
+    }
+    final decoded = jsonDecode(response.body);
+    final raw = decoded is Map ? decoded['expense'] : decoded;
+    if (raw is! Map) throw Exception('استجابة غير متوقعة');
+    return CashierShiftExpense.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  Future<CashierShiftExpense> rejectCashierDrawerExpense(
+    String expenseId, {
+    required String reason,
+    String? restaurantId,
+  }) async {
+    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
+    final response = await http
+        .post(
+          _uri('/expenses/${Uri.encodeComponent(expenseId)}/reject', {
+            'restaurant_id': scoped,
+          }),
+          headers: _jsonHeaders,
+          body: jsonEncode({'rejectionReason': reason.trim()}),
+        )
+        .timeout(_fetchTimeout);
+    if (response.statusCode != 200) {
+      final message = _readApiError(response, 'فشل رفض المصروف');
+      throw Exception(message);
+    }
+    final decoded = jsonDecode(response.body);
+    final raw = decoded is Map ? decoded['expense'] : decoded;
+    if (raw is! Map) throw Exception('استجابة غير متوقعة');
+    return CashierShiftExpense.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  Future<List<WamdPayment>> fetchPendingWamdApprovals({
+    String? restaurantId,
+    String? cashierId,
+    String? from,
+    String? to,
+  }) async {
+    final query = {
+      ..._restaurantQuery(restaurantId: restaurantId),
+      if (cashierId != null && cashierId.isNotEmpty) 'cashierId': cashierId,
+      if (from != null && from.isNotEmpty) 'from': from,
+      if (to != null && to.isNotEmpty) 'to': to,
+    };
+    final response = await http
+        .get(_uri('/wamd-payments/pending-approvals', query), headers: _jsonHeaders)
+        .timeout(_fetchTimeout);
+    if (response.statusCode != 200) {
+      throw Exception('فشل تحميل طلبات ومض (${response.statusCode})');
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) return const [];
+    final rawList = decoded['payments'];
+  if (rawList is! List) return const [];
+    return rawList
+        .whereType<Map>()
+        .map((row) => WamdPayment.fromJson(Map<String, dynamic>.from(row)))
+        .toList();
+  }
+
+  Future<WamdPayment> approveWamdPayment(
+    String paymentId, {
+    String? restaurantId,
+    String? note,
+  }) async {
+    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
+    final response = await http
+        .post(
+          _uri('/wamd-payments/${Uri.encodeComponent(paymentId)}/approve', {
+            'restaurant_id': scoped,
+          }),
+          headers: _jsonHeaders,
+          body: jsonEncode({if (note != null && note.isNotEmpty) 'note': note}),
+        )
+        .timeout(_fetchTimeout);
+    if (response.statusCode != 200) {
+      throw Exception(_readApiError(response, 'فشل اعتماد ومض'));
+    }
+    final decoded = jsonDecode(response.body);
+    final raw = decoded is Map ? decoded['payment'] : decoded;
+    if (raw is! Map) throw Exception('استجابة غير متوقعة');
+    return WamdPayment.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  Future<WamdPayment> rejectWamdPayment(
+    String paymentId, {
+    required String reason,
+    String? restaurantId,
+  }) async {
+    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
+    final response = await http
+        .post(
+          _uri('/wamd-payments/${Uri.encodeComponent(paymentId)}/reject', {
+            'restaurant_id': scoped,
+          }),
+          headers: _jsonHeaders,
+          body: jsonEncode({'rejectionReason': reason.trim()}),
+        )
+        .timeout(_fetchTimeout);
+    if (response.statusCode != 200) {
+      throw Exception(_readApiError(response, 'فشل رفض ومض'));
+    }
+    final decoded = jsonDecode(response.body);
+    final raw = decoded is Map ? decoded['payment'] : decoded;
+    if (raw is! Map) throw Exception('استجابة غير متوقعة');
+    return WamdPayment.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  String _readApiError(http.Response response, String fallback) {
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['error'] != null) {
+        return decoded['error'].toString();
+      }
+    } catch (_) {}
+    return '$fallback (${response.statusCode})';
   }
 
   Future<Map<String, dynamic>> fetchUpsellAnalytics({

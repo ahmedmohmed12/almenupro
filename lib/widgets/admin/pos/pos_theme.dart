@@ -8,7 +8,7 @@ abstract final class PosTheme {
   static const border = Color(0xFFE5E7EB);
   static const textPrimary = Color(0xFF1F2937);
   static const textMuted = Color(0xFF6B7280);
-  static const orange = Color(0xFFFF6B00);
+  static const orange = Color(0xFFFF6600);
   static const orangeSoft = Color(0xFFFFF0E6);
   static const green = Color(0xFF00A86B);
   static const greenSoft = Color(0xFFE6F7F0);
@@ -38,7 +38,7 @@ abstract final class PosTheme {
 
   /// Merged shift + order-mode header (Foodics touch targets).
   static const headerHeight = 58.0;
-  static const headerMaroon = Color(0xFF6B1124);
+  static const headerMaroon = Color(0xFF631D25);
 
   /// Order-type / ops header buttons: 48–52px hit area, 8px card radius.
   static const orderTypeButtonHeight = 50.0;

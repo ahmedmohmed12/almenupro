@@ -14,6 +14,7 @@ import 'providers/order_type_provider.dart';
 import 'screens/admin_dashboard.dart';
 import 'screens/auth/manager_login_screen.dart';
 import 'screens/auth/pos_login_screen.dart';
+import 'screens/auth/staff_entry_screen.dart';
 import 'screens/auth/super_admin_login_screen.dart';
 import 'utils/auth_login_routes.dart';
 import 'screens/client_menu_page.dart';
@@ -209,6 +210,12 @@ class MyApp extends StatelessWidget {
     }
 
     if (AuthLoginRoutes.isStaffPath(path)) {
+      if (path == AuthLoginRoutes.appShell) {
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (_) => const StaffEntryScreen(),
+        );
+      }
       if (AuthLoginRoutes.isAdminShellPath(path)) {
         return MaterialPageRoute(
           settings: settings,

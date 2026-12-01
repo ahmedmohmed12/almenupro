@@ -148,6 +148,7 @@ class Restaurant {
     this.kitchenManagementEnabled = false,
     this.deliveryManagementEnabled = false,
     this.inventoryEnabled = false,
+    this.inventoryFeatureEnabled = false,
     this.location,
     this.createdAt,
     this.updatedAt,
@@ -167,6 +168,8 @@ class Restaurant {
   final bool kitchenManagementEnabled;
   final bool deliveryManagementEnabled;
   final bool inventoryEnabled;
+  /// Subscription feature flag (independent of subscription status).
+  final bool inventoryFeatureEnabled;
   final GeoPointLite? location;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -220,6 +223,10 @@ class Restaurant {
           (json['features'] is Map &&
               (json['features']['inventoryEnabled'] == true ||
                   json['features']['inventory_enabled'] == true)),
+      inventoryFeatureEnabled: json['inventoryFeatureEnabled'] == true ||
+          (json['features'] is Map &&
+              (json['features']['inventoryEnabled'] == true ||
+                  json['features']['inventory_enabled'] == true)),
       location: GeoPointLite.tryParse(json['location']),
       createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
       updatedAt: DateTime.tryParse(
@@ -270,6 +277,7 @@ class Restaurant {
     bool? kitchenManagementEnabled,
     bool? deliveryManagementEnabled,
     bool? inventoryEnabled,
+    bool? inventoryFeatureEnabled,
     GeoPointLite? location,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -292,6 +300,8 @@ class Restaurant {
       deliveryManagementEnabled:
           deliveryManagementEnabled ?? this.deliveryManagementEnabled,
       inventoryEnabled: inventoryEnabled ?? this.inventoryEnabled,
+      inventoryFeatureEnabled:
+          inventoryFeatureEnabled ?? this.inventoryFeatureEnabled,
       location: location ?? this.location,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,

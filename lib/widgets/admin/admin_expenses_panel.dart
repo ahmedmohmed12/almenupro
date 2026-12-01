@@ -7,6 +7,8 @@ import '../../services/expense_ledger_service.dart';
 import '../../services/super_admin_scope_service.dart';
 import '../../theme/app_theme.dart';
 import 'admin_breakpoints.dart';
+import 'admin_cashier_expense_approvals_tab.dart';
+import 'admin_wamd_approvals_tab.dart';
 import 'admin_profit_loss_card.dart';
 import 'admin_responsive_layout.dart';
 
@@ -142,83 +144,123 @@ class _AdminExpensesPanelState extends State<AdminExpensesPanel> {
     final needsSelection = AdminAuthService.instance.isSuperAdmin &&
         !SuperAdminScopeService.instance.hasEffectiveRestaurant;
 
-    return AdminResponsivePage(
-      scrollable: true,
+    return DefaultTabController(
+      length: 3,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AdminSectionHeader(
-            icon: Icons.account_balance_wallet_outlined,
-            title: 'إدارة المصاريف',
-            subtitle: 'سجّل المصروفات واطّلع على صافي الربح والخسارة تلقائياً',
-            actions: [
-              FilledButton.icon(
-                onPressed: needsSelection ? null : _openEditor,
-                icon: const Icon(Icons.add),
-                label: const Text('إضافة مصروف'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(200, 48),
-                  backgroundColor: const Color(0xFF6B1124),
-                  foregroundColor: Colors.white,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (needsSelection)
-            const Text(
-              'اختر مطعماً من الشريط الجانبي لعرض المصاريف والتقارير المالية.',
-              style: TextStyle(color: Colors.orange),
-            )
-          else ...[
-            const AdminProfitLossCard(),
-            const SizedBox(height: 20),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+          AdminResponsivePage(
+            scrollable: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                FilterChip(
-                  label: const Text('الكل'),
-                  selected: _category == null,
-                  onSelected: (_) {
-                    setState(() => _category = null);
-                    _load();
-                  },
+                AdminSectionHeader(
+                  icon: Icons.account_balance_wallet_outlined,
+                  title: 'إدارة المصاريف',
+                  subtitle: 'سجّل المصروفات واطّلع على صافي الربح والخسارة تلقائياً',
+                  actions: [
+                    FilledButton.icon(
+                      onPressed: needsSelection ? null : _openEditor,
+                      icon: const Icon(Icons.add),
+                      label: const Text('إضافة مصروف'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(200, 48),
+                        backgroundColor: const Color(0xFF6B1124),
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ],
                 ),
-                ...expenseCategoryKeys.map(
-                  (key) => FilterChip(
-                    label: Text(expenseCategoryLabel(key)),
-                    selected: _category == key,
-                    onSelected: (_) {
-                      setState(() => _category = key);
-                      _load();
-                    },
-                  ),
+                const TabBar(
+                  tabs: [
+                    Tab(text: 'الحركة اليومية والمصاريف'),
+                    Tab(text: 'اعتماد درج الكاشير'),
+                    Tab(text: 'مراجعة ومض'),
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(
-                  child: CircularProgressIndicator(color: AppTheme.brandOrange),
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                SingleChildScrollView(
+                  primary: false,
+                  child: AdminResponsivePage(
+                    scrollable: false,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (needsSelection)
+                          const Text(
+                            'اختر مطعماً من الشريط الجانبي لعرض المصاريف والتقارير المالية.',
+                            style: TextStyle(color: Colors.orange),
+                          )
+                        else ...[
+                          const AdminProfitLossCard(),
+                          const SizedBox(height: 20),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              FilterChip(
+                                label: const Text('الكل'),
+                                selected: _category == null,
+                                onSelected: (_) {
+                                  setState(() => _category = null);
+                                  _load();
+                                },
+                              ),
+                              ...expenseCategoryKeys.map(
+                                (key) => FilterChip(
+                                  label: Text(expenseCategoryLabel(key)),
+                                  selected: _category == key,
+                                  onSelected: (_) {
+                                    setState(() => _category = key);
+                                    _load();
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          if (_loading)
+                            const Padding(
+                              padding: EdgeInsets.all(32),
+                              child: Center(
+                                child: CircularProgressIndicator(color: AppTheme.brandOrange),
+                              ),
+                            )
+                          else if (_error != null)
+                            Text(_error!, style: const TextStyle(color: Colors.red))
+                          else if (_expenses.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 24),
+                              child: Text('لا توجد مصاريف في هذا التصنيف بعد.'),
+                            )
+                          else
+                            ..._expenses.map((expense) => _ExpenseTile(
+                                  expense: expense,
+                                  compact: AdminBreakpoints.isCompact(context),
+                                  onDelete: () => _confirmDelete(expense),
+                                )),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
-              )
-            else if (_error != null)
-              Text(_error!, style: const TextStyle(color: Colors.red))
-            else if (_expenses.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Text('لا توجد مصاريف في هذا التصنيف بعد.'),
-              )
-            else
-              ..._expenses.map((expense) => _ExpenseTile(
-                    expense: expense,
-                    compact: AdminBreakpoints.isCompact(context),
-                    onDelete: () => _confirmDelete(expense),
-                  )),
-          ],
+                needsSelection
+                    ? const Center(child: Text('اختر مطعماً أولاً'))
+                    : const AdminCashierExpenseApprovalsTab(),
+                needsSelection
+                    ? const Center(child: Text('اختر مطعماً أولاً'))
+                    : const SingleChildScrollView(
+                        padding: EdgeInsets.all(16),
+                        child: AdminWamdApprovalsTab(),
+                      ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -365,11 +407,25 @@ class _ExpenseTile extends StatelessWidget {
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          expense.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w800),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                expense.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+            if (expense.isCashDrawerSource)
+              const Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: Chip(
+                  label: Text('درج كاشير'),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+          ],
         ),
         const SizedBox(height: 4),
         Text(

@@ -1,6 +1,6 @@
-const CACHE_NAME = 'almenupro-pos-v39';
+const CACHE_NAME = 'almenupro-pos-v40';
 const PRECACHE_URLS = [
-  '/index.html',
+  '/app.html',
   '/manifest.json',
   '/favicon.png',
   '/flutter.js',
@@ -15,6 +15,7 @@ const PRECACHE_URLS = [
 function isStaticAsset(pathname) {
   if (
     pathname === '/index.html' ||
+    pathname === '/app.html' ||
     pathname === '/manifest.json' ||
     pathname === '/favicon.png' ||
     pathname === '/flutter.js' ||
@@ -111,7 +112,7 @@ self.addEventListener('fetch', (event) => {
         .catch(async () => {
           const cached = await caches.match(request);
           if (cached) return cached;
-          const shell = await caches.match('/index.html');
+          const shell = await caches.match('/app.html');
           if (shell) return shell;
           return Response.error();
         }),

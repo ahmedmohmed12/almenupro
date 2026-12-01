@@ -183,6 +183,12 @@ class _AdminFoodCostReportPanelState extends State<AdminFoodCostReportPanel> {
         ),
         const SizedBox(height: 16),
         _buildKpiRow(summary),
+        if (_data?['inventorySummary'] is Map) ...[
+          const SizedBox(height: 12),
+          _buildInventorySummary(
+            Map<String, dynamic>.from(_data!['inventorySummary'] as Map),
+          ),
+        ],
         const SizedBox(height: 16),
         _buildChannelBreakdown(channels),
         const SizedBox(height: 16),
@@ -192,6 +198,57 @@ class _AdminFoodCostReportPanelState extends State<AdminFoodCostReportPanel> {
         const SizedBox(height: 8),
         _buildItemsTable(),
       ],
+    );
+  }
+
+  Widget _buildInventorySummary(Map<String, dynamic> inv) {
+    final source = inv['foodCostSource']?.toString();
+    final sourceLabel = source == 'inventory_moves'
+        ? 'تكلفة فعلية من حركات المخزون (AVCO)'
+        : 'تقدير من المنيو والوصفات';
+    return Card(
+      color: const Color(0xFFF8F5F6),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'ملخص المخزون — $sourceLabel',
+              style: const TextStyle(fontWeight: FontWeight.bold, color: burgundy),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              children: [
+                _InvChip(
+                  label: 'COGS وصفات (مبيعات)',
+                  value: _fmt(inv['recipeCogsActual']),
+                ),
+                _InvChip(
+                  label: 'مشتريات / استلام',
+                  value: _fmt(inv['purchasesReceivedValue']),
+                ),
+                _InvChip(
+                  label: 'هالك وتسويات',
+                  value: _fmt(inv['wasteShrinkageCost']),
+                ),
+                if ((inv['theoreticalRecipeCogs'] as num?) != null)
+                  _InvChip(
+                    label: 'COGS نظري (مقارنة)',
+                    value: _fmt(inv['theoreticalRecipeCogs']),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'المشتريات للعرض المرجعي فقط — لا تُضاف إلى المصاريف مع COGS.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF666666)),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -501,6 +558,22 @@ class _AdminFoodCostReportPanelState extends State<AdminFoodCostReportPanel> {
   String _fmtPercent(dynamic value) {
     final n = (value as num?)?.toDouble() ?? 0;
     return '${n.toStringAsFixed(1)}%';
+  }
+}
+
+class _InvChip extends StatelessWidget {
+  const _InvChip({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Chip(
+      avatar: const Icon(Icons.inventory_2_outlined, size: 16),
+      label: Text('$label: $value'),
+      visualDensity: VisualDensity.compact,
+    );
   }
 }
 

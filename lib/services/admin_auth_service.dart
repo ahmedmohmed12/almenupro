@@ -22,6 +22,16 @@ class AdminAuthService {
   bool get isCashier => _session?.isCashier ?? false;
   bool get isKitchen => _session?.isKitchen ?? false;
   bool get isDriver => _session?.isDriver ?? false;
+
+  static const purchaserPermissionKey = 'manage_purchases';
+
+  Future<bool> isPurchaserRole() async {
+    if (!isCashier) return false;
+    final stored = await loadCashierPermissions();
+    if (stored == null) return false;
+    return stored.roleId == 'purchaser' ||
+        stored.permissions[purchaserPermissionKey] == true;
+  }
   String? get restaurantId => _session?.restaurantId;
   String? get restaurantName => _session?.restaurantName;
   String? get kitchenId => _session?.kitchenId;

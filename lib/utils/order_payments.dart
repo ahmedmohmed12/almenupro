@@ -1,6 +1,6 @@
 import '../models/order.dart';
 import '../models/order_payment_line.dart';
-import 'order_channel_utils.dart';
+import 'order_channel_utils.dart' show isCashPaymentMethod, isKnetPaymentMethod, isWamdPaymentMethod;
 
 const _kwdEpsilon = 0.0005;
 
@@ -18,6 +18,9 @@ List<OrderPaymentLine> orderPaymentLines(Order order) {
   }
   if (isKnetPaymentMethod(method)) {
     return [OrderPaymentLine(method: 'knet', amount: money3(total))];
+  }
+  if (isWamdPaymentMethod(method)) {
+    return [OrderPaymentLine(method: 'wamd', amount: money3(total))];
   }
   return const [];
 }
@@ -38,6 +41,7 @@ bool isSplitCashKnetOrder(Order order) {
   for (final line in lines) {
     if (line.isCash) cash += line.amount;
     if (line.isKnet) knet += line.amount;
+    if (line.isWamd) knet += line.amount;
   }
   if (cash > 0 || knet > 0) {
     return (cash: money3(cash), knet: money3(knet));
@@ -47,6 +51,9 @@ bool isSplitCashKnetOrder(Order order) {
     return (cash: money3(total), knet: 0);
   }
   if (isKnetPaymentMethod(order.paymentMethod)) {
+    return (cash: 0, knet: money3(total));
+  }
+  if (isWamdPaymentMethod(order.paymentMethod)) {
     return (cash: 0, knet: money3(total));
   }
   return (cash: 0, knet: 0);

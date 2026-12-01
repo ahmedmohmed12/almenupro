@@ -5,8 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/cashier_shift_expense.dart';
+import '../models/wamd_payment.dart';
 import '../models/order.dart';
 import '../models/restaurant_settings.dart';
+import '../models/sales_platform_config.dart';
 import '../models/staff_user.dart';
 import '../l10n/app_strings.dart';
 import '../utils/admin_deep_link.dart';
@@ -14,6 +17,8 @@ import '../utils/admin_route_nav.dart';
 import '../utils/admin_settings_url.dart';
 import '../utils/firebase_config.dart';
 import '../utils/food_cost_utils.dart';
+import '../utils/menu_platform_pricing.dart';
+import '../widgets/admin/menu_platform_prices_editor.dart';
 import '../utils/image_url.dart';
 import '../utils/whatsapp_phone.dart';
 import '../services/admin_auth_service.dart';
@@ -22,6 +27,8 @@ import '../services/scheduled_orders_controller.dart';
 import '../services/scheduled_release_engine.dart';
 import '../services/admin_order_focus_service.dart';
 import '../services/admin_order_monitor_service.dart';
+import '../services/cashier_drawer_expense_monitor_service.dart';
+import '../services/wamd_payment_monitor_service.dart';
 import '../services/admin_runtime_keepalive.dart';
 import '../services/api_service.dart';
 import '../services/incoming_order_auto_accept_service.dart';
@@ -63,6 +70,7 @@ import '../widgets/admin/admin_menu_sidebar_footer.dart';
 import '../widgets/admin/admin_super_restaurants_panel.dart';
 import '../widgets/admin/admin_tables_panel.dart';
 import '../widgets/admin/inventory/inventory_module_page.dart';
+import '../widgets/purchasing/purchaser_purchasing_workspace.dart';
 import '../widgets/admin/inventory/admin_menu_item_recipe_editor.dart';
 import '../widgets/admin/admin_sound_settings_card.dart';
 import '../widgets/admin/admin_top_header.dart';
@@ -138,6 +146,7 @@ class _AdminDashboardState extends State<AdminDashboard>
   }
 
   bool get _isCashierSession => AdminAuthService.instance.isCashier;
+  var _isPurchaserSession = false;
   bool get _isKitchenSession => AdminAuthService.instance.isKitchen;
   bool get _isDriverSession => AdminAuthService.instance.isDriver;
 
@@ -204,6 +213,12 @@ class _AdminDashboardState extends State<AdminDashboard>
     if (AdminOrderMonitorService.instance.isRunning) {
       await AdminOrderMonitorService.instance.resumeRealtime();
     }
+    if (_isAuthenticated &&
+        !_isCashierSession &&
+        !_isKitchenSession &&
+        !_isDriverSession) {
+      await _loadSettings();
+    }
   }
 
   Future<void> _initSuperAdminScope() async {
@@ -211,16 +226,24 @@ class _AdminDashboardState extends State<AdminDashboard>
     await SuperAdminScopeService.instance.initialize();
     await SuperAdminScopeService.instance.refreshRestaurants();
     SuperAdminScopeService.instance.addListener(_onSuperAdminScopeChanged);
-    RestaurantSettingsService.instance.addListener(_onRestaurantSettingsChanged);
     if (mounted) setState(() {});
+  }
+
+  void _attachRestaurantSettingsListener() {
+    RestaurantSettingsService.instance
+        .removeListener(_onRestaurantSettingsChanged);
+    RestaurantSettingsService.instance.addListener(_onRestaurantSettingsChanged);
   }
 
   void _onRestaurantSettingsChanged() {
     if (!mounted) return;
-    if (RestaurantSettingsService.instance.cached != null) {
-      _loadedSettings = RestaurantSettingsService.instance.cached;
+    final cached = RestaurantSettingsService.instance.cached;
+    if (cached != null) {
+      _loadedSettings = cached;
+      setState(() {});
+      return;
     }
-    setState(() {});
+    unawaited(_loadSettings());
   }
 
   void _onSuperAdminScopeChanged() {
@@ -228,6 +251,9 @@ class _AdminDashboardState extends State<AdminDashboard>
     RestaurantSettingsService.instance.clearCache();
     setState(() {});
     unawaited(_loadSettings());
+    CashierDrawerExpenseMonitorService.instance.stop();
+    WamdPaymentMonitorService.instance.stop();
+    unawaited(_startCashierExpenseMonitoring());
   }
 
   Future<void> _bootstrapAuth() async {
@@ -250,6 +276,7 @@ class _AdminDashboardState extends State<AdminDashboard>
       });
       _applyAuthenticatedDeepLink();
       await _restoreCashierSessionIfNeeded();
+      _attachRestaurantSettingsListener();
       await _initSuperAdminScope();
       await _loadSettings();
       if (!AdminAuthService.instance.isSuperAdmin &&
@@ -319,6 +346,8 @@ class _AdminDashboardState extends State<AdminDashboard>
     SuperAdminScopeService.instance.removeListener(_onSuperAdminScopeChanged);
     RestaurantSettingsService.instance.removeListener(_onRestaurantSettingsChanged);
     AdminOrderMonitorService.instance.stop();
+    CashierDrawerExpenseMonitorService.instance.stop();
+    WamdPaymentMonitorService.instance.stop();
     ScheduledOrdersController.instance.removeListener(_onScheduledDesk);
     _whatsappController.dispose();
     super.dispose();
@@ -445,6 +474,7 @@ class _AdminDashboardState extends State<AdminDashboard>
     });
     _applyAuthenticatedDeepLink();
     OrderAlertSoundService.instance.unlockFromUserGesture();
+    _attachRestaurantSettingsListener();
     await _initSuperAdminScope();
     await _loadSettings();
     if (!AdminAuthService.instance.isSuperAdmin &&
@@ -490,6 +520,8 @@ class _AdminDashboardState extends State<AdminDashboard>
 
   Future<void> _logout() async {
     AdminOrderMonitorService.instance.stop();
+    CashierDrawerExpenseMonitorService.instance.stop();
+    WamdPaymentMonitorService.instance.stop();
     SuperAdminScopeService.instance.removeListener(_onSuperAdminScopeChanged);
     await SuperAdminScopeService.instance.clearSelection();
     PosOperationsService.instance.clearCashierSession();
@@ -512,6 +544,10 @@ class _AdminDashboardState extends State<AdminDashboard>
     final session = AdminAuthService.instance.session;
     if (session == null || !session.isCashier) return;
     final stored = await AdminAuthService.instance.loadCashierPermissions();
+    final isPurchaser =
+        stored?.roleId == 'purchaser' ||
+        stored?.permissions[AdminAuthService.purchaserPermissionKey] == true;
+    if (mounted) setState(() => _isPurchaserSession = isPurchaser);
     PosOperationsService.instance.applyCashierSession(
       PosCashierSession(
         staff: StaffUser(
@@ -527,7 +563,22 @@ class _AdminDashboardState extends State<AdminDashboard>
     );
   }
 
+  Future<void> _startCashierExpenseMonitoring() async {
+    final drawer = CashierDrawerExpenseMonitorService.instance;
+    drawer.onNewPendingExpense = _onNewCashierDrawerExpense;
+    await drawer.start();
+  }
+
+  Future<void> _startWamdMonitoring() async {
+    final wamd = WamdPaymentMonitorService.instance;
+    wamd.onNewPendingPayment = _onNewWamdPayment;
+    await wamd.start();
+  }
+
   Future<void> _startAdminMonitoring() async {
+    await _startCashierExpenseMonitoring();
+    await _startWamdMonitoring();
+
     if (_isSuperAdmin ||
         AdminAuthService.instance.isSuperAdmin ||
         AdminAuthService.instance.isCashier ||
@@ -540,6 +591,44 @@ class _AdminDashboardState extends State<AdminDashboard>
     await monitor.start();
     if (!mounted) return;
     await _maybeRequestBrowserNotifications();
+  }
+
+  void _onNewWamdPayment(WamdPayment payment) {
+    if (!mounted) return;
+    if (AdminAuthService.instance.isSuperAdmin &&
+        !SuperAdminScopeService.instance.hasEffectiveRestaurant) {
+      return;
+    }
+    final cashier =
+        payment.cashierName.trim().isNotEmpty ? payment.cashierName.trim() : 'كاشير';
+  final invoice = payment.invoiceNumber?.trim();
+    AdminCornerToast.show(
+      context,
+      invoice != null && invoice.isNotEmpty
+          ? '⚡ ومض جديد فاتورة $invoice — ${payment.amount.toStringAsFixed(3)} د.ك ($cashier)'
+          : '⚡ دفع ومض جديد — ${payment.amount.toStringAsFixed(3)} د.ك ($cashier)',
+      duration: const Duration(seconds: 5),
+      maxWidth: 260,
+    );
+  }
+
+  void _onNewCashierDrawerExpense(CashierShiftExpense expense) {
+    if (!mounted) return;
+    if (AdminAuthService.instance.isSuperAdmin &&
+        !SuperAdminScopeService.instance.hasEffectiveRestaurant) {
+      return;
+    }
+    final cashierLabel =
+        expense.cashierName.trim().isNotEmpty ? expense.cashierName.trim() : 'كاشير';
+    AdminCornerToast.show(
+      context,
+      '💵 مصروف جديد من $cashierLabel — ${expense.amount.toStringAsFixed(3)} د.ك',
+      duration: const Duration(seconds: 5),
+      maxWidth: 240,
+    );
+    unawaited(
+      OrderBrowserNotificationService.instance.notifyCashierDrawerExpense(expense),
+    );
   }
 
   void _onNewPendingOrderDetected(Order order) {
@@ -623,6 +712,8 @@ class _AdminDashboardState extends State<AdminDashboard>
     required ValueChanged<bool> onShowOnWebsiteChanged,
     required ValueChanged<List<Map<String, dynamic>>> onAddonsChanged,
     required ValueChanged<List<int>> onLinkedChanged,
+    required List<SalesPlatformConfig> salesPlatforms,
+    required Map<String, TextEditingController> platformPriceControllers,
   }) {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -719,6 +810,11 @@ class _AdminDashboardState extends State<AdminDashboard>
           ),
         ),
         const SizedBox(height: 12),
+        MenuPlatformPricesEditor(
+          platforms: salesPlatforms,
+          controllers: platformPriceControllers,
+        ),
+        const SizedBox(height: 12),
         TextField(
           controller: categoryController,
           decoration: const InputDecoration(
@@ -789,6 +885,19 @@ class _AdminDashboardState extends State<AdminDashboard>
   Future<void> _showItemDialog({MenuItemRecord? record}) async {
     final isEditing = record != null;
     final Map<String, dynamic>? data = isEditing ? record.data : null;
+    final settings = await RestaurantSettingsService.instance.load(
+      restaurantId: _activeRestaurantId,
+    );
+    final pricingChannels = buildPricingChannels(settings.resolvedSalesPlatforms);
+    final existingPrices =
+        data != null ? parsePlatformPrices(Map<String, dynamic>.from(data)) : const {};
+    final platformPriceControllers = <String, TextEditingController>{};
+    for (final channel in pricingChannels) {
+      final hit = existingPrices[channel.id];
+      platformPriceControllers[channel.id] = TextEditingController(
+        text: hit != null ? hit.toStringAsFixed(3) : '',
+      );
+    }
 
     final nameController = TextEditingController(
       text:
@@ -843,7 +952,16 @@ class _AdminDashboardState extends State<AdminDashboard>
         data?['is_story'] == true ||
         data?['isStory'] == 1 ||
         data?['is_story'] == 1;
-    var isAvailable = data?['isAvailable'] as bool? ?? true;
+    var isAvailable = true;
+    if (data != null) {
+      final availability = data['isAvailable'] ?? data['is_available'];
+      if (availability == false ||
+          availability == 0 ||
+          availability == '0' ||
+          availability == 'false') {
+        isAvailable = false;
+      }
+    }
     final showOnWebsiteRaw = data?['showOnWebsite'] ?? data?['show_on_website'];
     var showOnWebsite =
         showOnWebsiteRaw != false &&
@@ -924,6 +1042,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                                           setDialogState(() => addonOptions = next),
                                       onLinkedChanged: (next) =>
                                           setDialogState(() => linkedItemIds = next),
+                                      salesPlatforms: settings.resolvedSalesPlatforms,
+                                      platformPriceControllers: platformPriceControllers,
                                     ),
                                   ),
                                   AdminMenuItemRecipeEditor(
@@ -971,6 +1091,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                               setDialogState(() => addonOptions = next),
                           onLinkedChanged: (next) =>
                               setDialogState(() => linkedItemIds = next),
+                          salesPlatforms: settings.resolvedSalesPlatforms,
+                          platformPriceControllers: platformPriceControllers,
                         ),
                       ),
               ),
@@ -1049,6 +1171,9 @@ class _AdminDashboardState extends State<AdminDashboard>
                               'linkedItemIds': linkedItemIds,
                               'isAvailable': isAvailable,
                               'showOnWebsite': showOnWebsite,
+                              'platformPrices': platformPricesFromControllers(
+                                platformPriceControllers,
+                              ),
                               if (data?['displayOrder'] != null)
                                 'displayOrder': data!['displayOrder'],
                             };
@@ -1076,6 +1201,13 @@ class _AdminDashboardState extends State<AdminDashboard>
                                 await MenuStorageService.instance.addItem(
                                   itemMap,
                                 );
+                              }
+                            }
+
+                            if (AdminAuthService.instance.isLoggedIn) {
+                              ApiService.instance.invalidateItemsCache();
+                              if (mounted) {
+                                setState(() => _menuRevision++);
                               }
                             }
 
@@ -1127,6 +1259,9 @@ class _AdminDashboardState extends State<AdminDashboard>
         );
       },
     );
+    for (final controller in platformPriceControllers.values) {
+      controller.dispose();
+    }
   }
 
   Future<void> _deleteItem(String docId) async {
@@ -1156,6 +1291,8 @@ class _AdminDashboardState extends State<AdminDashboard>
     if (confirm) {
       if (AdminAuthService.instance.isLoggedIn) {
         await ApiService.instance.deleteMenuItem(docId);
+        ApiService.instance.invalidateItemsCache();
+        if (mounted) setState(() => _menuRevision++);
       } else {
         await MenuStorageService.instance.deleteItem(docId);
       }
@@ -1452,6 +1589,9 @@ class _AdminDashboardState extends State<AdminDashboard>
     }
     if (_isKitchenSession) {
       return KitchenStationScreen(onLogout: _confirmLogout);
+    }
+    if (_isCashierSession && _isPurchaserSession) {
+      return PurchaserPurchasingScreen(onLogout: _confirmLogout);
     }
     if (_isCashierSession) {
       return Scaffold(

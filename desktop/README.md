@@ -197,6 +197,26 @@ kitchen print bridge. To verify the client side:
 Example production values are `DESKTOP_POS_URL=https://u-menus.com/admin/pos`
 and `DESKTOP_API_URL=https://backend.u-menus.com/api`.
 
+## LAN thermal printers (dual kitchen + cashier)
+
+Flutter web cannot open raw TCP port 9100. On the cashier Windows PC, run the
+local bridge from the repo root:
+
+```powershell
+npm install
+npm run print:bridge
+```
+
+In POS → **Thermal printer settings**, enable **Direct network printing (IP)**,
+set the kitchen and cashier printer IPs (port `9100` by default), and use the
+test buttons. Kitchen jobs use the kitchen IP only; customer receipts use the
+cashier IP. If the bridge is offline, QZ Tray or browser print is used as
+fallback.
+
+For silent browser printing without a dialog, launch Chrome or Edge with
+`--kiosk-printing` and set the default printer to your 80mm thermal device.
+POS buttons no longer open the receipt preview dialog; they print directly.
+
 ## Windows package
 
 ```powershell

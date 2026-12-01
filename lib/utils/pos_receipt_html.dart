@@ -321,7 +321,7 @@ class PosReceiptHtml {
     final w = widthMm.toStringAsFixed(2);
     return '''
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    @page { size: ${w}mm auto; margin: 2mm 2.5mm; }
+    @page { size: ${w}mm auto; margin: 0; }
     html, body {
       background: #fff;
       color: #000;
@@ -331,10 +331,12 @@ class PosReceiptHtml {
     body {
       font-family: Arial, 'Noto Naskh Arabic', Tahoma, sans-serif;
       margin: 0 auto;
-      padding: 3mm 2mm 8mm;
+      padding: 3mm 4mm 8mm;
       width: ${w}mm;
       max-width: ${w}mm;
       font-size: ${fonts.base.toStringAsFixed(1)}px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
     .receipt-root { width: 100%; }
     .receipt-header { text-align: center; margin-bottom: 8px; }
@@ -412,10 +414,16 @@ class PosReceiptHtml {
       align-items: flex-start;
       margin: 4px 0;
     }
-    .item-main { display: flex; gap: 6px; flex: 1; }
-    .qty { font-weight: 800; min-width: 14px; }
-    .item-name { font-weight: 700; }
-    .price { white-space: nowrap; font-weight: 700; }
+    .item-main { display: flex; gap: 6px; flex: 1; min-width: 0; }
+    .qty { font-weight: 800; min-width: 14px; flex-shrink: 0; }
+    .item-name {
+      font-weight: 700;
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .price { white-space: nowrap; font-weight: 700; flex-shrink: 0; }
     .addon { font-size: ${(fonts.base * 0.85).toStringAsFixed(1)}px; padding-inline-start: 18px; }
     .note { font-size: ${(fonts.base * 0.9).toStringAsFixed(1)}px; font-weight: 700; padding-inline-start: 18px; }
 
@@ -433,7 +441,12 @@ class PosReceiptHtml {
     .kitchen-name {
       font-size: ${fonts.kitchen.toStringAsFixed(1)}px;
       font-weight: 800;
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
+    .kitchen-details { flex: 1; min-width: 0; }
 
     .totals { margin-top: 6px; }
     .total-row {
@@ -470,10 +483,10 @@ class PosReceiptHtml {
         width: ${w}mm !important;
         max-width: ${w}mm !important;
         margin: 0 !important;
-        padding: 2mm 2mm 6mm !important;
+        padding: 3mm 4mm 6mm !important;
         background: #fff !important;
       }
-      @page { size: ${w}mm auto; margin: 2mm 2mm; }
+      @page { size: ${w}mm auto; margin: 0; }
     }
   ''';
   }

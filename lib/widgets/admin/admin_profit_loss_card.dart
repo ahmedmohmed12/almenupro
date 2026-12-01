@@ -92,6 +92,11 @@ class _AdminProfitLossCardState extends State<AdminProfitLossCard> {
     }
   }
 
+  String _fmtInv(dynamic value) {
+    final n = (value as num?)?.toDouble() ?? 0;
+    return '${n.toStringAsFixed(3)} د.ك';
+  }
+
   String get _healthLabel {
     switch (_report.health) {
       case 'profit':
@@ -191,6 +196,18 @@ class _AdminProfitLossCardState extends State<AdminProfitLossCard> {
                   value: _report.netRevenue,
                   color: burgundy,
                 ),
+                if (_report.foodCostCogs > 0)
+                  _KpiTile(
+                    label: 'تكلفة الطعام (COGS)',
+                    value: _report.foodCostCogs,
+                    color: const Color(0xFFC62828),
+                  ),
+                if (_report.inventoryWasteCost > 0)
+                  _KpiTile(
+                    label: 'هالك المخزون',
+                    value: _report.inventoryWasteCost,
+                    color: const Color(0xFF6D4C41),
+                  ),
                 _KpiTile(
                   label: 'إجمالي المصاريف',
                   value: _report.totalExpenses,
@@ -203,6 +220,15 @@ class _AdminProfitLossCardState extends State<AdminProfitLossCard> {
                 ),
               ],
             ),
+            if (_report.inventorySummary.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                'مخزون: مشتريات ${_fmtInv(_report.inventorySummary['purchasesReceivedValue'])} · '
+                'COGS ${_fmtInv(_report.inventorySummary['recipeCogsActual'])} · '
+                'هالك ${_fmtInv(_report.inventorySummary['wasteShrinkageCost'])}',
+                style: const TextStyle(fontSize: 12, color: Color(0xFF555555)),
+              ),
+            ],
             const SizedBox(height: 12),
             Text(
               '$_healthLabel · هامش ${_report.marginPercent.toStringAsFixed(1)}% · نسبة المصروف ${_report.expenseRatio.toStringAsFixed(1)}%',

@@ -9,6 +9,9 @@ class AuthLoginRoutes {
   /// Legacy alias; redirects to [manager].
   static const legacyLogin = '/login';
 
+  /// Cloudflare Pretty URL shell (`app.html` → `/app`).
+  static const appShell = '/app';
+
   static const posPaths = {pos, cashier};
 
   static bool isDedicatedLoginPath(String path) {
@@ -26,7 +29,10 @@ class AuthLoginRoutes {
 
   /// Paths that must never fall through to the customer restaurant directory.
   static bool isStaffPath(String path) {
-    return isDedicatedLoginPath(path) || isAdminShellPath(path);
+  final normalized = _normalize(path);
+    return isDedicatedLoginPath(path) ||
+        isAdminShellPath(path) ||
+        normalized == appShell;
   }
 
   static String _normalize(String path) {

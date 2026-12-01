@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../../models/invoice_language.dart';
+import '../../../services/pos_network_print_service.dart';
 import '../../../services/pos_print_helper.dart';
 import '../../../services/pos_print_settings_service.dart';
+import '../../../services/pos_print_user_feedback.dart';
 import '../../../services/restaurant_settings_service.dart';
 import '../../../utils/pos_receipt_html.dart';
 
@@ -80,10 +84,29 @@ class _PosPrinterSettingsFormState extends State<PosPrinterSettingsForm> {
   var _invoiceLanguage = InvoiceLanguage.arabic;
   final _widthController = TextEditingController();
   final _qzPrinterController = TextEditingController();
+  final _qzKitchenPrinterController = TextEditingController();
+  final _qzCashierPrinterController = TextEditingController();
+  final _cashierIpController = TextEditingController();
+  final _cashierPortController = TextEditingController(text: '9100');
+  final _kitchenIpController = TextEditingController();
+  final _kitchenPortController = TextEditingController(text: '9100');
+  final _bridgeUrlController = TextEditingController(text: 'http://127.0.0.1:9105');
+  var _bridgeOnline = false;
+  PosPrintUserFeedbackCallback? _prevFeedback;
 
   @override
   void initState() {
     super.initState();
+    _prevFeedback = PosPrintUserFeedback.onMessage;
+    PosPrintUserFeedback.onMessage = (message, {isError = false}) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: isError ? Colors.red.shade700 : Colors.green.shade700,
+        ),
+      );
+    };
     _bootstrap();
   }
 
@@ -98,15 +121,58 @@ class _PosPrinterSettingsFormState extends State<PosPrinterSettingsForm> {
         _draft.customWidthMm == _draft.customWidthMm.roundToDouble() ? 0 : 2,
       );
       _qzPrinterController.text = _draft.qzPrinterName;
+      _qzKitchenPrinterController.text = _draft.qzKitchenPrinterName;
+      _qzCashierPrinterController.text = _draft.qzCashierPrinterName;
+      _cashierIpController.text = _draft.cashierPrinterIp;
+      _cashierPortController.text = '${_draft.cashierPrinterPort}';
+      _kitchenIpController.text = _draft.kitchenPrinterIp;
+      _kitchenPortController.text = '${_draft.kitchenPrinterPort}';
+      _bridgeUrlController.text = _draft.printBridgeUrl;
       _loading = false;
     });
+    unawaited(_refreshBridgeHealth());
+  }
+
+  Future<void> _refreshBridgeHealth() async {
+    final bridge = _bridgeUrlController.text.trim();
+    final online = await checkPrintBridgeHealth(
+      bridgeUrl: bridge.isEmpty ? 'http://127.0.0.1:9105' : bridge,
+    );
+    if (!mounted) return;
+    setState(() => _bridgeOnline = online);
   }
 
   @override
   void dispose() {
     _widthController.dispose();
     _qzPrinterController.dispose();
+    _qzKitchenPrinterController.dispose();
+    _qzCashierPrinterController.dispose();
+    _cashierIpController.dispose();
+    _cashierPortController.dispose();
+    _kitchenIpController.dispose();
+    _kitchenPortController.dispose();
+    _bridgeUrlController.dispose();
+    PosPrintUserFeedback.onMessage = _prevFeedback;
     super.dispose();
+  }
+
+  PosPrintSettings _draftFromFields() {
+    final cashierPort = int.tryParse(_cashierPortController.text.trim()) ?? 9100;
+    final kitchenPort = int.tryParse(_kitchenPortController.text.trim()) ?? 9100;
+    return _draft.copyWith(
+      customWidthMm: _effectiveWidth,
+      qzPrinterName: _qzPrinterController.text.trim(),
+      qzKitchenPrinterName: _qzKitchenPrinterController.text.trim(),
+      qzCashierPrinterName: _qzCashierPrinterController.text.trim(),
+      cashierPrinterIp: _cashierIpController.text.trim(),
+      cashierPrinterPort: cashierPort.clamp(1, 65535),
+      kitchenPrinterIp: _kitchenIpController.text.trim(),
+      kitchenPrinterPort: kitchenPort.clamp(1, 65535),
+      printBridgeUrl: _bridgeUrlController.text.trim().isEmpty
+          ? 'http://127.0.0.1:9105'
+          : _bridgeUrlController.text.trim(),
+    );
   }
 
   double get _effectiveWidth {
@@ -119,10 +185,7 @@ class _PosPrinterSettingsFormState extends State<PosPrinterSettingsForm> {
   }
 
   Future<void> _save() async {
-    final next = _draft.copyWith(
-      customWidthMm: _effectiveWidth,
-      qzPrinterName: _qzPrinterController.text.trim(),
-    );
+    final next = _draftFromFields();
     await PosPrintSettingsService.instance.save(next);
     await RestaurantSettingsService.instance.saveInvoiceLanguage(
       invoiceLanguage: _invoiceLanguage,
@@ -140,15 +203,21 @@ class _PosPrinterSettingsFormState extends State<PosPrinterSettingsForm> {
     if (widget.embedded) Navigator.pop(context);
   }
 
-  Future<void> _printTest() async {
-    final preview = _draft.copyWith(customWidthMm: _effectiveWidth);
-    final order = PosPrintHelper.buildTestOrder(language: _invoiceLanguage);
-    await PosPrintHelper.printOrder(
-      order: order,
+  Future<void> _printTestCashier() async {
+    final preview = _draftFromFields();
+    await PosPrintHelper.printTest(
       kind: PosReceiptKind.customer,
       overrideSettings: preview,
       language: _invoiceLanguage,
-      ignorePermission: true,
+    );
+  }
+
+  Future<void> _printTestKitchen() async {
+    final preview = _draftFromFields();
+    await PosPrintHelper.printTest(
+      kind: PosReceiptKind.kitchen,
+      overrideSettings: preview,
+      language: _invoiceLanguage,
     );
   }
 
@@ -345,6 +414,141 @@ class _PosPrinterSettingsFormState extends State<PosPrinterSettingsForm> {
           },
         ),
         const SizedBox(height: 8),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            s.tr(
+              'الطباعة المباشرة عبر الشبكة (IP)',
+              'Direct network printing (IP)',
+            ),
+          ),
+          subtitle: Text(
+            s.tr(
+              'تتطلب تشغيل npm run print:bridge على جهاز الكاشير. وإلا تُستخدم QZ أو المتصفح.',
+              'Requires npm run print:bridge on this PC. Otherwise QZ or browser fallback is used.',
+            ),
+            style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+          ),
+          value: _draft.networkPrintEnabled,
+          activeThumbColor: _burgundy,
+          onChanged: (value) {
+            setState(() => _draft = _draft.copyWith(networkPrintEnabled: value));
+          },
+        ),
+        if (_draft.networkPrintEnabled) ...[
+          TextField(
+            controller: _bridgeUrlController,
+            decoration: InputDecoration(
+              labelText: s.tr('عنوان جسر الطباعة المحلي', 'Local print bridge URL'),
+              hintText: 'http://127.0.0.1:9105',
+              border: const OutlineInputBorder(),
+              isDense: true,
+              suffixIcon: Icon(
+                _bridgeOnline ? Icons.check_circle : Icons.warning_amber_rounded,
+                color: _bridgeOnline ? Colors.green : Colors.orange,
+              ),
+            ),
+            onChanged: (_) => unawaited(_refreshBridgeHealth()),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            s.tr(
+              'أ) طابعة الفواتير والكاشير',
+              'A) Receipt / cashier printer',
+            ),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: _cashierIpController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: s.tr('عنوان IP', 'Printer IP'),
+                    hintText: '192.168.1.100',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _cashierPortController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(
+                    labelText: s.tr('البورت', 'Port'),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _printTestCashier,
+              icon: const Icon(Icons.receipt_long),
+              label: Text(
+                s.tr('طباعة تجريبية للفواتير', 'Test cashier print'),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            s.tr('ب) طابعة المطبخ', 'B) Kitchen printer'),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: _kitchenIpController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: s.tr('عنوان IP', 'Printer IP'),
+                    hintText: '192.168.1.101',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _kitchenPortController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(
+                    labelText: s.tr('البورت', 'Port'),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _printTestKitchen,
+              icon: const Icon(Icons.restaurant),
+              label: Text(
+                s.tr('طباعة تجريبية للمطبخ', 'Test kitchen print'),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Text(
           s.tr('طابعة QZ Tray (طباعة صامتة)', 'QZ Tray (silent printing)'),
           style: const TextStyle(fontWeight: FontWeight.w700),
@@ -353,10 +557,26 @@ class _PosPrinterSettingsFormState extends State<PosPrinterSettingsForm> {
         TextField(
           controller: _qzPrinterController,
           decoration: InputDecoration(
-            hintText: s.tr(
-              'اسم الطابعة — اتركه فارغاً للافتراضي',
-              'Printer name — leave blank for default',
-            ),
+            labelText: s.tr('QZ — طابعة افتراضية', 'QZ — default printer'),
+            hintText: s.tr('فارغ = طابعة النظام', 'Blank = OS default'),
+            border: const OutlineInputBorder(),
+            isDense: true,
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _qzCashierPrinterController,
+          decoration: InputDecoration(
+            labelText: s.tr('QZ — فواتير/كاشير (اختياري)', 'QZ — cashier (optional)'),
+            border: const OutlineInputBorder(),
+            isDense: true,
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _qzKitchenPrinterController,
+          decoration: InputDecoration(
+            labelText: s.tr('QZ — مطبخ (اختياري)', 'QZ — kitchen (optional)'),
             border: const OutlineInputBorder(),
             isDense: true,
           ),
@@ -364,8 +584,8 @@ class _PosPrinterSettingsFormState extends State<PosPrinterSettingsForm> {
         const SizedBox(height: 6),
         Text(
           s.tr(
-            'إن كان QZ Tray شغال على الجهاز تُطبع الفاتورة صامتة. وإلا تُستخدم طباعة المتصفح 80مم تلقائياً.',
-            'When QZ Tray is running, receipts print silently. Otherwise, 80mm browser printing is used.',
+            'الأولوية: شبكة IP → QZ → طباعة متصفح 80mm تلقائية بدون معاينة. لتجنب حوار Chrome استخدم print-bridge أو QZ أو شغّل المتصفح بـ --kiosk-printing.',
+            'Priority: network IP → QZ → auto 80mm browser print without preview. Use print-bridge, QZ, or Chrome --kiosk-printing to skip the print dialog.',
           ),
           style: TextStyle(
             color: Colors.grey.shade700,
@@ -379,24 +599,10 @@ class _PosPrinterSettingsFormState extends State<PosPrinterSettingsForm> {
           style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
         ),
         const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _printTest,
-                icon: const Icon(Icons.receipt_long),
-                label: Text(s.tr('تجربة طباعة', 'Test print')),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: _burgundy),
-                onPressed: _save,
-                child: Text(s.tr('حفظ', 'Save')),
-              ),
-            ),
-          ],
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: _burgundy),
+          onPressed: _save,
+          child: Text(s.tr('حفظ', 'Save')),
         ),
       ],
     );

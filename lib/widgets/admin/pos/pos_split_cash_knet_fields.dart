@@ -5,7 +5,7 @@ import '../../../l10n/app_strings.dart';
 import '../../../utils/order_payments.dart';
 import 'pos_theme.dart';
 
-enum PosPayMode { cash, knet, split }
+enum PosPayMode { cash, knet, wamd, split }
 
 class PosSplitCashKnetFields extends StatelessWidget {
   const PosSplitCashKnetFields({

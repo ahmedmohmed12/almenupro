@@ -167,7 +167,7 @@ class _AdminSuperRestaurantsPanelState extends State<AdminSuperRestaurantsPanel>
       _subscriptionPlan = restaurant.subscriptionPlan;
       _subscriptionStatus = restaurant.subscriptionStatus;
       _tableManagementEnabled = restaurant.tableManagementEnabled;
-      _inventoryEnabled = restaurant.inventoryEnabled;
+      _inventoryEnabled = restaurant.inventoryFeatureEnabled;
       _kitchenManagementEnabled = restaurant.kitchenManagementEnabled;
       _deliveryManagementEnabled = restaurant.deliveryManagementEnabled;
       _location = restaurant.location;
@@ -231,6 +231,7 @@ class _AdminSuperRestaurantsPanelState extends State<AdminSuperRestaurantsPanel>
     }
 
     setState(() => _saving = true);
+    final wantedInventory = _inventoryEnabled;
 
     try {
       final Restaurant saved;
@@ -273,13 +274,25 @@ class _AdminSuperRestaurantsPanelState extends State<AdminSuperRestaurantsPanel>
         );
       }
       await SuperAdminScopeService.instance.refreshRestaurants();
+      await SuperAdminScopeService.instance.selectRestaurant(saved);
       await RestaurantSettingsService.instance.invalidateRestaurant(saved.id);
-      if (SuperAdminScopeService.instance.selectedRestaurantId == saved.id) {
-        await RestaurantSettingsService.instance.load(restaurantId: saved.id);
-      }
+      await RestaurantSettingsService.instance.load(restaurantId: saved.id);
       _loadRestaurantIntoForm(saved);
 
       if (!mounted) return;
+
+      if (saved.inventoryFeatureEnabled != wantedInventory) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: Color(0xFFC62828),
+            duration: Duration(seconds: 8),
+            content: Text(
+              'تحذير: السيرفر لم يحفظ إعداد المخزون. '
+              'تأكد أن الواجهة تتصل بـ Railway (almenupro-production) وليس نسخة API قديمة.',
+            ),
+          ),
+        );
+      }
 
       final menuPath = RestaurantRoute.menuPathForSlug(saved.slug);
       final menuUrl = kIsWeb ? '${Uri.base.origin}$menuPath' : menuPath;
@@ -755,7 +768,7 @@ class _AdminSuperRestaurantsPanelState extends State<AdminSuperRestaurantsPanel>
                           _badge('مطابخ', const Color(0xFF6A1B9A)),
                         if (restaurant.deliveryManagementEnabled)
                           _badge('توصيل سائقين', const Color(0xFFE65100)),
-                        if (restaurant.inventoryEnabled)
+                        if (restaurant.inventoryFeatureEnabled)
                           _badge('مخزون وتكلفة', const Color(0xFF00838F)),
                         if (restaurant.location != null)
                           _badge('موقع على الخريطة', const Color(0xFF00695C)),

@@ -1,3 +1,4 @@
+import '../models/cashier_shift_expense.dart';
 import '../models/order.dart';
 import 'order_browser_notification_stub.dart'
     if (dart.library.html) 'order_browser_notification_web.dart';
@@ -20,4 +21,7 @@ class OrderBrowserNotificationService {
 
   Future<void> notifyNewOrder(Order order) =>
       showNewOrderBrowserNotification(order);
+
+  Future<void> notifyCashierDrawerExpense(CashierShiftExpense expense) =>
+      showCashierExpenseBrowserNotification(expense);
 }

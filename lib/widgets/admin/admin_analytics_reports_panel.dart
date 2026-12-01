@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../services/admin_auth_service.dart';
+import '../../services/cashier_drawer_expense_monitor_service.dart';
 import '../../services/pos_operations_service.dart';
 import '../../services/super_admin_scope_service.dart';
 import 'admin_daily_sales_card.dart';
@@ -12,6 +13,8 @@ import 'admin_shift_reports_card.dart';
 import 'hr/hr_summary_card.dart';
 import 'manager/admin_manager_reports_panel.dart';
 import 'pos/pos_kitchen_void_liabilities_page.dart';
+import 'admin_cashier_drawer_approvals_live_card.dart';
+import 'admin_wamd_approvals_live_card.dart';
 
 class AdminAnalyticsReportsPanel extends StatefulWidget {
   const AdminAnalyticsReportsPanel({
@@ -32,10 +35,16 @@ class AdminAnalyticsReportsPanel extends StatefulWidget {
 class _AdminAnalyticsReportsPanelState extends State<AdminAnalyticsReportsPanel> {
   Timer? _pendingBadgeTimer;
   var _pendingCount = 0;
+  final _drawerMonitor = CashierDrawerExpenseMonitorService.instance;
 
   @override
   void initState() {
     super.initState();
+    _drawerMonitor.addListener(_onDrawerPending);
+  }
+
+  void _onDrawerPending() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -82,6 +91,7 @@ class _AdminAnalyticsReportsPanelState extends State<AdminAnalyticsReportsPanel>
   @override
   void dispose() {
     _pendingBadgeTimer?.cancel();
+    _drawerMonitor.removeListener(_onDrawerPending);
     super.dispose();
   }
 
@@ -115,7 +125,11 @@ class _AdminAnalyticsReportsPanelState extends State<AdminAnalyticsReportsPanel>
               unselectedLabelColor: const Color(0xFF64748B),
               indicatorColor: AdminAnalyticsReportsPanel.burgundy,
               tabs: [
-                const Tab(text: 'مباشر'),
+                Tab(
+                  child: _LiveTabLabel(
+                    pendingDrawerExpenses: _drawerMonitor.pendingCount,
+                  ),
+                ),
                 const Tab(text: 'تقارير تفصيلية'),
                 if (widget.showKitchenVoidTab)
                   Tab(
@@ -156,6 +170,29 @@ class _AdminAnalyticsReportsPanelState extends State<AdminAnalyticsReportsPanel>
   }
 }
 
+class _LiveTabLabel extends StatelessWidget {
+  const _LiveTabLabel({required this.pendingDrawerExpenses});
+
+  final int pendingDrawerExpenses;
+
+  @override
+  Widget build(BuildContext context) {
+    const label = Text('مباشر');
+    if (pendingDrawerExpenses <= 0) return label;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        label,
+        const SizedBox(width: 6),
+        Badge(
+          label: Text('$pendingDrawerExpenses'),
+          backgroundColor: AdminAnalyticsReportsPanel.burgundy,
+        ),
+      ],
+    );
+  }
+}
+
 class _KitchenVoidTabLabel extends StatelessWidget {
   const _KitchenVoidTabLabel({required this.pendingCount});
 
@@ -189,6 +226,8 @@ class _LiveDesk extends StatelessWidget {
     return Column(
       children: [
         HrSummaryCard(onOpen: onOpenHr),
+        const AdminCashierDrawerApprovalsLiveCard(),
+        const AdminWamdApprovalsLiveCard(),
         const Expanded(child: AdminManagerReportsPanel()),
       ],
     );

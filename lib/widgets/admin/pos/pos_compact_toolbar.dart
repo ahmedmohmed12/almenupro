@@ -129,7 +129,7 @@ class _PosCompactToolbarState extends State<PosCompactToolbar> {
       child: SizedBox(
         height: PosTheme.headerHeight,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Row(
             children: [
               _IconBtn(
@@ -137,118 +137,124 @@ class _PosCompactToolbarState extends State<PosCompactToolbar> {
                 icon: Icons.search_rounded,
                 onTap: widget.onOpenSearch,
               ),
-              const SizedBox(width: 2),
+              const SizedBox(width: 6),
               _IconBtn(
                 tooltip: 'باركود',
                 icon: Icons.qr_code_scanner_rounded,
                 onTap: widget.onOpenBarcode,
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               Expanded(
-                child: ListView(
+                child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  children: [
-                    if (widget.showOrderModes) ...[
-                      _ModeChip(
-                        label: 'استلام',
-                        icon: Icons.shopping_bag_outlined,
-                        selected: widget.orderMode == 'takeaway' ||
-                            widget.orderMode == 'local',
-                        onSelected: () =>
-                            widget.onSelectOrderMode('takeaway'),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    if (widget.onOpenTables != null) ...[
-                      _OpsChip(
-                        label: 'طاولات',
-                        icon: Icons.table_restaurant_rounded,
-                        count:
-                            widget.tableManagementEnabled ? _tableBadge : 0,
-                        tone: widget.tableManagementEnabled
-                            ? _tableTone
-                            : _OpsTone.ready,
-                        onTap: widget.onOpenTables!,
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    if (widget.showOrderModes) ...[
-                      _ModeChip(
-                        label: 'توصيل',
-                        icon: Icons.delivery_dining_rounded,
-                        selected: widget.orderMode == 'delivery',
-                        onSelected: () =>
-                            widget.onSelectOrderMode('delivery'),
-                      ),
-                      const SizedBox(width: 8),
-                      _ModeChip(
-                        label: 'طلب مجدول',
-                        icon: Icons.event_available_rounded,
-                        selected: widget.orderMode == 'scheduled',
-                        onSelected: () =>
-                            widget.onSelectOrderMode('scheduled'),
-                      ),
-                      const SizedBox(width: 8),
-                      _ModeChip(
-                        label: 'منصات',
-                        icon: Icons.hub_outlined,
-                        selected: widget.orderMode == 'platforms',
-                        onSelected: () {
-                          if (widget.onOpenPlatforms != null) {
-                            widget.onOpenPlatforms!();
-                          } else {
-                            widget.onSelectOrderMode('platforms');
-                          }
-                        },
-                      ),
-                    ],
-                    _OrderOpsToolbarChips(
-                      onOpenPendingPickup: widget.onOpenPendingPickup,
-                      onOpenDriverHandoff: widget.onOpenDriverHandoff,
-                    ),
-                    if (widget.onOpenOnlineOrders != null) ...[
-                      const SizedBox(width: 8),
-                      ValueListenableBuilder<int>(
-                        valueListenable:
-                            AdminOrderMonitorService.instance.pendingCount,
-                        builder: (context, onlineCount, _) {
-                          return _OpsChip(
-                            label: 'موقع',
-                            icon: Icons.language_rounded,
-                            count: onlineCount,
-                            tone: onlineCount > 0
-                                ? _OpsTone.alert
+                  clipBehavior: Clip.hardEdge,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.showOrderModes) ...[
+                        _ModeChip(
+                          label: 'استلام',
+                          icon: Icons.shopping_bag_outlined,
+                          selected: widget.orderMode == 'takeaway' ||
+                              widget.orderMode == 'local',
+                          onSelected: () =>
+                              widget.onSelectOrderMode('takeaway'),
+                        ),
+                        const SizedBox(width: 8),
+                        _ModeChip(
+                          label: 'توصيل',
+                          icon: Icons.delivery_dining_rounded,
+                          selected: widget.orderMode == 'delivery',
+                          onSelected: () =>
+                              widget.onSelectOrderMode('delivery'),
+                        ),
+                        const SizedBox(width: 8),
+                        _ModeChip(
+                          label: 'منصات',
+                          icon: Icons.hub_outlined,
+                          selected: widget.orderMode == 'platforms',
+                          onSelected: () {
+                            if (widget.onOpenPlatforms != null) {
+                              widget.onOpenPlatforms!();
+                            } else {
+                              widget.onSelectOrderMode('platforms');
+                            }
+                          },
+                        ),
+                        if (widget.onOpenTables != null) ...[
+                          const SizedBox(width: 8),
+                          _OpsChip(
+                            label: 'طاولات',
+                            icon: Icons.table_restaurant_rounded,
+                            count: widget.tableManagementEnabled
+                                ? _tableBadge
+                                : 0,
+                            tone: widget.tableManagementEnabled
+                                ? _tableTone
                                 : _OpsTone.ready,
-                            onTap: widget.onOpenOnlineOrders!,
-                          );
-                        },
+                            onTap: widget.onOpenTables!,
+                          ),
+                        ],
+                        const SizedBox(width: 8),
+                        _ModeChip(
+                          label: 'طلب مجدول',
+                          icon: Icons.event_available_rounded,
+                          selected: widget.orderMode == 'scheduled',
+                          onSelected: () =>
+                              widget.onSelectOrderMode('scheduled'),
+                        ),
+                      ],
+                      _OrderOpsToolbarChips(
+                        onOpenPendingPickup: widget.onOpenPendingPickup,
+                        onOpenDriverHandoff: widget.onOpenDriverHandoff,
                       ),
+                      if (widget.onOpenOnlineOrders != null) ...[
+                        const SizedBox(width: 8),
+                        ValueListenableBuilder<int>(
+                          valueListenable:
+                              AdminOrderMonitorService.instance.pendingCount,
+                          builder: (context, onlineCount, _) {
+                            return _OpsChip(
+                              label: 'موقع',
+                              icon: Icons.language_rounded,
+                              count: onlineCount,
+                              tone: onlineCount > 0
+                                  ? _OpsTone.alert
+                                  : _OpsTone.ready,
+                              onTap: widget.onOpenOnlineOrders!,
+                            );
+                          },
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-              const SizedBox(width: 6),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (shift.isNotEmpty) ...[
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 120),
-                      child: Text(
-                        shift,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 11,
+              const SizedBox(width: 8),
+              Flexible(
+                fit: FlexFit.loose,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (shift.isNotEmpty) ...[
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        child: Text(
+                          shift,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 11,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
+                      const SizedBox(width: 6),
+                    ],
+                    const PosSyncStatusBadge(compact: true),
                   ],
-                  const PosSyncStatusBadge(compact: true),
-                ],
+                ),
               ),
             ],
           ),

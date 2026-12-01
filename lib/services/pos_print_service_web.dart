@@ -21,20 +21,21 @@ Future<void> printPosReceiptHtml(
 
   _posReceiptPrintInFlight = true;
   try {
-    final electron = _isElectronShell();
-    // Auto-print script OR manual print — never both on the same document.
-    final iframeHtml = electron
+    // Direct POS path: auto-print inside the iframe (no manual print dialog).
+    final iframeHtml = zeroClick
         ? withPosReceiptAutoPrintScript(baseHtml)
         : baseHtml;
 
     final viaIframe = await _printViaHiddenIframe(
       iframeHtml,
       sizedForThermal: zeroClick,
-      manualPrint: !electron,
+      manualPrint: !zeroClick,
     );
     if (viaIframe) return;
 
-    await _printViaInvisibleHost(baseHtml);
+    if (!zeroClick) {
+      await _printViaInvisibleHost(baseHtml);
+    }
   } finally {
     await Future<void>.delayed(const Duration(milliseconds: 800));
     _posReceiptPrintInFlight = false;

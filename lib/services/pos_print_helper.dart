@@ -8,10 +8,13 @@ import '../utils/kitchen_modification_delta.dart';
 import '../utils/pos_receipt_html.dart';
 import 'admin_auth_service.dart';
 import 'pos_operations_service.dart';
+import 'pos_network_print_service.dart';
 import 'pos_print_service.dart';
 import 'pos_print_settings_service.dart';
+import 'pos_print_user_feedback.dart';
 import 'qz_tray_print_service.dart';
 import 'restaurant_settings_service.dart';
+import '../utils/pos_receipt_escpos.dart';
 
 /// Central POS print entry — applies workstation printer settings.
 abstract final class PosPrintHelper {
@@ -104,21 +107,24 @@ abstract final class PosPrintHelper {
     if (html.trim().isEmpty) return;
 
     final copies = cfg.copies.clamp(1, 5);
-    final silent = await _tryQzSilentPrint(
-      html: html,
-      orderId: order.id,
-      copies: copies,
+    final escposText = PosReceiptEscPos.build(
+      order: order,
+      restaurantName: restaurantName,
+      kind: kind,
+      restaurantPhone: restaurantPhone,
+      restaurantAddress: restaurantAddress,
       widthMm: cfg.widthMm,
-      printerName: cfg.qzPrinterName,
+      fontSize: cfg.fontSize,
+      language: language ?? invoiceLanguage,
     );
-    if (silent) return;
-
-    for (var i = 0; i < copies; i++) {
-      await printPosReceiptHtml(html, zeroClick: false);
-      if (i < copies - 1) {
-        await Future<void>.delayed(const Duration(milliseconds: 650));
-      }
-    }
+    await _dispatchPrint(
+      kind: kind,
+      html: html,
+      escposText: escposText,
+      orderId: order.id,
+      cfg: cfg,
+      copies: copies,
+    );
   }
 
   /// Always prints a kitchen 80mm ticket: QZ Tray first, browser print fallback.
@@ -141,17 +147,80 @@ abstract final class PosPrintHelper {
     final html = buildHtml(order: order, kind: kind, overrideSettings: cfg);
     if (html.trim().isEmpty) return false;
 
-    final silent = await _tryQzSilentPrint(
-      html: html,
-      orderId: order.id,
-      copies: 1,
+    final escposText = PosReceiptEscPos.build(
+      order: order,
+      restaurantName: restaurantName,
+      kind: kind,
+      restaurantPhone: restaurantPhone,
+      restaurantAddress: restaurantAddress,
       widthMm: 80,
-      printerName: cfg.qzPrinterName,
+      fontSize: cfg.fontSize,
+      language: invoiceLanguage,
     );
-    if (silent) return true;
+    return _dispatchPrint(
+      kind: kind,
+      html: html,
+      escposText: escposText,
+      orderId: order.id,
+      cfg: cfg,
+      copies: 1,
+    );
+  }
 
-    await printPosReceiptHtml(html, zeroClick: true);
-    return true;
+  static Future<bool> _tryNetworkPrint({
+    required PosReceiptKind kind,
+    required String text,
+    required PosPrintSettings cfg,
+    required int copies,
+  }) async {
+    final isKitchen = kind == PosReceiptKind.kitchen;
+    if (isKitchen) {
+      if (!cfg.hasKitchenNetworkTarget) return false;
+    } else {
+      if (!cfg.hasCashierNetworkTarget) return false;
+    }
+
+    final target = isKitchen
+        ? PosNetworkPrintTarget.kitchen
+        : PosNetworkPrintTarget.cashier;
+    final ip = cfg.ipForKind(kitchen: isKitchen);
+    final port = cfg.portForKind(kitchen: isKitchen);
+
+    final result = await printToNetworkPrinter(
+      target: target,
+      ip: ip,
+      port: port,
+      payload: text,
+      bridgeUrl: cfg.printBridgeUrl,
+      copies: copies,
+    );
+    if (result.ok) {
+      PosPrintUserFeedback.notify(
+        isKitchen
+            ? 'تمت الطباعة على طابعة المطبخ'
+            : 'تمت الطباعة على طابعة الكاشير',
+      );
+      return true;
+    }
+
+    final message = result.error ?? 'تعذرت الطباعة عبر الشبكة';
+    PosPrintUserFeedback.notify(message, isError: true);
+    return false;
+  }
+
+  static Future<void> printTest({
+    required PosReceiptKind kind,
+    PosPrintSettings? overrideSettings,
+    InvoiceLanguage? language,
+  }) async {
+    final order = buildTestOrder(language: language);
+    await printOrder(
+      order: order,
+      kind: kind,
+      overrideSettings: overrideSettings,
+      language: language,
+      ignorePermission: true,
+    );
   }
 
   static Future<bool> _tryQzSilentPrint({
@@ -159,12 +228,14 @@ abstract final class PosPrintHelper {
     required String orderId,
     required int copies,
     required double widthMm,
-    String? printerName,
+    required PosReceiptKind kind,
+    required PosPrintSettings cfg,
   }) async {
     try {
+      final printerName = cfg.qzPrinterForKind(kitchen: kind == PosReceiptKind.kitchen);
       return await printReceiptSilently({
         'html': html,
-        'printerName': printerName ?? settings.qzPrinterName,
+        'printerName': printerName,
         'widthMm': widthMm,
         'copies': copies,
         'orderId': orderId,
@@ -196,15 +267,72 @@ abstract final class PosPrintHelper {
     );
     if (html.trim().isEmpty) return;
 
+    final escposText = PosReceiptEscPos.buildKitchenModification(
+      order: order,
+      delta: delta,
+      restaurantName: restaurantName,
+      restaurantPhone: restaurantPhone,
+      widthMm: cfg.widthMm,
+      language: invoiceLanguage,
+    );
+    await _dispatchPrint(
+      kind: PosReceiptKind.kitchen,
+      html: html,
+      escposText: escposText,
+      orderId: '${order.id}-mod',
+      cfg: cfg,
+      copies: 1,
+    );
+  }
+
+  static Future<bool> _dispatchPrint({
+    required PosReceiptKind kind,
+    required String html,
+    required String escposText,
+    required String orderId,
+    required PosPrintSettings cfg,
+    required int copies,
+  }) async {
+    final isKitchen = kind == PosReceiptKind.kitchen;
+    if (escposText.trim().isNotEmpty) {
+      final networkOk = await _tryNetworkPrint(
+        kind: kind,
+        text: escposText,
+        cfg: cfg,
+        copies: copies,
+      );
+      if (networkOk) return true;
+    }
+
     final silent = await _tryQzSilentPrint(
       html: html,
-      orderId: '${order.id}-mod',
-      copies: 1,
+      orderId: orderId,
+      copies: copies,
       widthMm: cfg.widthMm,
-      printerName: cfg.qzPrinterName,
+      kind: kind,
+      cfg: cfg,
     );
-    if (silent) return;
-    await printPosReceiptHtml(html, zeroClick: false);
+    if (silent) {
+      PosPrintUserFeedback.notify(
+        isKitchen
+            ? 'تمت طباعة تذكرة المطبخ (QZ)'
+            : 'تمت طباعة الفاتورة (QZ)',
+      );
+      return true;
+    }
+
+    for (var i = 0; i < copies; i++) {
+      await printPosReceiptHtml(html, zeroClick: true);
+      if (i < copies - 1) {
+        await Future<void>.delayed(const Duration(milliseconds: 650));
+      }
+    }
+    PosPrintUserFeedback.notify(
+      isKitchen
+          ? 'تم إرسال تذكرة المطبخ للطباعة (80mm)'
+          : 'تم إرسال الفاتورة للطباعة (80mm)',
+    );
+    return true;
   }
 
   static Future<void> printIfAuto({

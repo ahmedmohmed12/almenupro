@@ -1,2 +1,24 @@
-# SPA: static assets are served as files first; all other paths rewrite to Flutter index.
-/*    /index.html   200
+# Marketing (rewrite)
+/customers           /customers.html           200
+/ar/customers        /customers.html           200
+/smart-seller        /smart-seller.html        200
+/create              /create.html              200
+/ar/create           /create.html              200
+/landing             /landing.html             200
+
+# Flutter SPA shell at /app (Pretty URL for app.html). 200 = rewrite, URL path preserved.
+/login               /app                      200
+/manager/login       /app                      200
+/super-admin/login   /app                      200
+/pos/login           /app                      200
+/cashier/login       /app                      200
+/admin               /app                      200
+/admin/*             /app                      200
+/menu/*              /app                      200
+/restaurant/*        /app                      200
+/r/*                 /app                      200
+/legacy-menu         /app                      200
+/driver              /app                      200
+/order/*             /app                      200
+/table/*             /app                      200
+/restaurants         /app                      200

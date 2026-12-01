@@ -1,4 +1,5 @@
 import 'menu_item.dart';
+import '../utils/menu_platform_pricing.dart';
 
 class SelectedOption {
   const SelectedOption({
@@ -40,6 +41,7 @@ class CartItem {
     this.bundleItemIds = const [],
     this.isSentToKitchen = false,
     this.sentToKitchenAt,
+    this.pricingChannelId,
   });
 
   final String id;
@@ -52,11 +54,14 @@ class CartItem {
   final List<int> bundleItemIds;
   final bool isSentToKitchen;
   final DateTime? sentToKitchenAt;
+  /// Sales channel used when this line was priced (POS / platform).
+  final String? pricingChannelId;
 
   double get unitPrice {
     final modifiers =
         selectedOptions.fold<double>(0, (sum, option) => sum + option.price);
-    return menuItem.price + modifiers;
+    final base = resolveMenuItemPlatformPrice(menuItem, pricingChannelId);
+    return base + modifiers;
   }
 
   double get listedUnitPrice => originalUnitPrice ?? unitPrice;
@@ -79,6 +84,7 @@ class CartItem {
     List<int>? bundleItemIds,
     bool? isSentToKitchen,
     DateTime? sentToKitchenAt,
+    String? pricingChannelId,
   }) {
     return CartItem(
       id: id ?? this.id,
@@ -91,6 +97,7 @@ class CartItem {
       bundleItemIds: bundleItemIds ?? this.bundleItemIds,
       isSentToKitchen: isSentToKitchen ?? this.isSentToKitchen,
       sentToKitchenAt: sentToKitchenAt ?? this.sentToKitchenAt,
+      pricingChannelId: pricingChannelId ?? this.pricingChannelId,
     );
   }
 }
