@@ -2696,6 +2696,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         if (!mounted) return;
         _formKey.currentState?.reset();
       });
+    }
     _onSalesChannelChanged();
 
     if (mode == 'delivery' || mode == 'scheduled') {

@@ -1,3 +1,4 @@
+import '../models/cart_item.dart';
 import '../models/menu_item.dart';
 import '../models/sales_platform_config.dart';
 
