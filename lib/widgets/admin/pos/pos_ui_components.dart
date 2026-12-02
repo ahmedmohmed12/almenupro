@@ -311,8 +311,8 @@ class PosCartLine extends StatelessWidget {
     final modifiers = item.selectedOptions;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
       decoration: PosTheme.card(color: PosTheme.surface, radius: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -325,7 +325,7 @@ class PosCartLine extends StatelessWidget {
                   item.menuItem.name,
                   style: const TextStyle(
                     fontWeight: FontWeight.w800,
-                    fontSize: 14.5,
+                    fontSize: 15.5,
                     color: PosTheme.textPrimary,
                   ),
                 ),

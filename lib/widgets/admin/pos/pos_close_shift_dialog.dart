@@ -8,7 +8,13 @@ import '../../../models/shift_session.dart';
 import '../../../services/api_service.dart';
 import '../../../services/pos_operations_service.dart';
 import '../../../utils/order_channel_utils.dart';
-import '../../../utils/order_payment_utils.dart';
+import '../../../utils/order_payment_utils.dart'
+    show
+        countsTowardShiftRevenue,
+        isWamdPendingForShift,
+        normalizeWamdStatus,
+        orderUsesWamdPayment,
+        wamdAmountOfOrder;
 import '../../../utils/order_payments.dart';
 import '../../../models/kitchen_void_liability.dart';
 import '../../../models/pos_approval_request.dart';
@@ -54,6 +60,8 @@ ShiftSummary _summarizeOrders(
   var websiteCount = 0;
   var posSales = 0.0;
   var posCount = 0;
+  var pendingWamdCount = 0;
+  var pendingWamdAmount = 0.0;
 
   for (final order in scoped) {
     if (order.status == OrderStatus.cancelled) {
@@ -74,6 +82,9 @@ ShiftSummary _summarizeOrders(
       cashSales += total;
     } else if (isKnetPaymentMethod(order.paymentMethod)) {
       knetSales += total;
+    } else if (normalizeWamdStatus(order) == 'approved' &&
+        orderUsesWamdPayment(order)) {
+      wamdSales += wamdAmountOfOrder(order);
     } else if ((order.paymentMethod ?? '').trim().isNotEmpty) {
       electronicSales += total;
     }
@@ -123,6 +134,15 @@ ShiftSummary _summarizeOrders(
     }
   }
 
+  for (final order in scoped) {
+    if (order.status == OrderStatus.cancelled) continue;
+    if (!isWamdPendingForShift(order)) continue;
+    final amt = wamdAmountOfOrder(order);
+    if (amt <= 0) continue;
+    pendingWamdCount += 1;
+    pendingWamdAmount += amt;
+  }
+
   final pendingDrawer = shift.summary.pendingDrawerExpenses;
   final approvedDrawer = shift.summary.approvedDrawerExpenses;
   final expectedCash = shift.openingFloat +
@@ -137,6 +157,8 @@ ShiftSummary _summarizeOrders(
     cashSales: cashSales,
     knetSales: knetSales,
     wamdSales: wamdSales,
+    pendingWamdCount: pendingWamdCount,
+    pendingWamdAmount: pendingWamdAmount,
     electronicSales: electronicSales,
     refundTotal: refundTotal,
     deliveryExpenses: deliveryExpenses,
@@ -345,22 +367,10 @@ class _PosCloseShiftDialogState extends State<_PosCloseShiftDialog> {
   Widget build(BuildContext context) {
     final summary = _summary.orderCount > 0 ||
             _summary.cashSales > 0 ||
+            _summary.wamdSales > 0 ||
             _summary.deliveryExpenses > 0
         ? _summary
-        : ShiftSummary(
-            orderCount: _shift.summary.orderCount,
-            voidCount: _shift.summary.voidCount,
-            cashSales: _shift.summary.cashSales,
-            knetSales: _shift.summary.knetSales,
-            electronicSales: _shift.summary.electronicSales,
-            refundTotal: _shift.summary.refundTotal,
-            deliveryExpenses: _shift.summary.deliveryExpenses,
-            expectedCash: _shift.openingFloat +
-                _shift.summary.cashSales -
-                _shift.summary.refundTotal -
-                _shift.summary.deliveryExpenses,
-            grossSales: _shift.summary.grossSales,
-          );
+        : _shift.summary;
     final expectedCash = _shift.openingFloat +
         summary.cashSales -
         summary.refundTotal -

@@ -551,7 +551,9 @@ class ApiService {
       final query = <String, String>{};
       final scopedId = _scopedRestaurantId(restaurantId: restaurantId);
       query['restaurant_id'] = scopedId;
-      if (lite) query['lite'] = '1';
+      if (!lite) {
+        query['full'] = '1';
+      }
       if (channel != null && channel.trim().isNotEmpty) {
         query['channel'] = channel.trim();
       }

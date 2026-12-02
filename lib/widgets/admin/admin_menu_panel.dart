@@ -95,7 +95,7 @@ class _AdminMenuPanelState extends State<AdminMenuPanel> {
       _dynamicSort = settings.dynamicMenuSortingEnabled;
       final page = await ApiService.instance.fetchItemsPage(
         restaurantId: _restaurantId,
-        lite: true,
+        lite: false,
         // Manual reorder needs a full page; dynamic can stay paginated.
         limit: _dynamicSort ? _pageSize : 250,
         offset: reset ? 0 : _apiItems.length,

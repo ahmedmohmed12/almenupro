@@ -19,14 +19,14 @@ abstract final class PosTheme {
   static const success = green;
   static const quickStrip = orangeSoft;
 
-  /// Target share of row for cart on wide layouts (~32%).
-  static const cartFlex = 32;
-  static const menuFlex = 68;
+  /// Target share of row for cart on wide layouts (~40%).
+  static const cartFlex = 40;
+  static const menuFlex = 60;
 
-  static const cartWidth = 420.0;
-  static const cartWidthCompact = 340.0;
-  static const cartWidthMin = 300.0;
-  static const cartWidthMax = 460.0;
+  static const cartWidth = 480.0;
+  static const cartWidthCompact = 360.0;
+  static const cartWidthMin = 320.0;
+  static const cartWidthMax = 560.0;
 
   static const categorySidebarWidth = 150.0;
   static const categorySidebarWidthCompact = 112.0;

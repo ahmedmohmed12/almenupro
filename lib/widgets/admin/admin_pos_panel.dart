@@ -2454,8 +2454,8 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                   if (!wide) {
                     return Column(
                       children: [
-                        Expanded(flex: 45, child: cartSection),
-                        Expanded(flex: 55, child: menuSection),
+                        Expanded(flex: 48, child: cartSection),
+                        Expanded(flex: 52, child: menuSection),
                       ],
                     );
                   }
