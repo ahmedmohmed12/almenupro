@@ -19,7 +19,7 @@
     "build:frontend": "node frontend/scripts/build.mjs",
     "build:frontend:bash": "bash frontend/scripts/build.sh",
     "deploy:api:railway": "npx --yes @railway/cli up",
-    "deploy:frontend:pages": "node frontend/scripts/build.mjs && cd frontend && npx --yes wrangler@3.114.0 pages deploy dist --project-name=almenupro --branch=production --commit-dirty=true",
+    "deploy:frontend:pages": "node frontend/scripts/build.mjs && cd frontend && npx --yes wrangler@3.114.0 pages deploy dist --project-name=almenupro --branch=main --commit-dirty=true",
     "print:bridge": "node scripts/print-bridge.js"
   },
   "engines": {
