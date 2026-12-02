@@ -323,6 +323,8 @@ class PosCartLine extends StatelessWidget {
               children: [
                 Text(
                   item.menuItem.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 15.5,

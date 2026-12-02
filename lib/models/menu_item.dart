@@ -1,5 +1,6 @@
 import '../utils/discount.dart';
 import '../utils/image_url.dart';
+import '../utils/menu_platform_pricing.dart';
 
 enum MenuEngineeringQuadrant { star, plowhorse, puzzle, dog }
 
@@ -430,17 +431,12 @@ class MenuItem {
     );
   }
 
-  double unitPriceForChannel(String? channelId) {
-    final channel = (channelId ?? '').trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
-    if (channel.isNotEmpty) {
-      final override = platformPrices[channel];
-      if (override != null && override > 0) return override;
-      final posAlias = platformPrices['pos'];
-      if (channel.startsWith('pos_') && posAlias != null && posAlias > 0) {
-        return posAlias;
-      }
-    }
-    return price;
+  double unitPriceForChannel(String? channelId, {List<String> extraAliases = const []}) {
+    return resolveMenuItemPlatformPrice(
+      this,
+      channelId,
+      extraAliases: extraAliases,
+    );
   }
 
   Map<String, dynamic> toJson() {

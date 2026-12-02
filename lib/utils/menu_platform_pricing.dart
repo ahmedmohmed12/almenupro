@@ -52,14 +52,64 @@ Map<String, double> parsePlatformPrices(Map<String, dynamic>? json) {
   return out;
 }
 
-double resolveMenuItemPlatformPrice(MenuItem item, String? channelId) {
+double? lookupPlatformPrice(
+  Map<String, double> map,
+  String channel, {
+  List<String> extraAliases = const [],
+}) {
+  if (map.isEmpty || channel.isEmpty) return null;
+  final candidates = <String>{
+    channel,
+    for (final raw in extraAliases) normalizePricingChannelId(raw),
+  }..removeWhere((id) => id.isEmpty);
+
+  for (final id in candidates) {
+    final direct = map[id];
+    if (direct != null && direct > 0) return direct;
+  }
+
+  final normalizedEntries = <String, double>{};
+  for (final entry in map.entries) {
+    final key = normalizePricingChannelId(entry.key);
+    if (key.isEmpty || entry.value <= 0) continue;
+    normalizedEntries.putIfAbsent(key, () => entry.value);
+  }
+
+  for (final id in candidates) {
+    if (normalizedEntries[id] != null && normalizedEntries[id]! > 0) {
+      return normalizedEntries[id];
+    }
+  }
+
+  for (final id in candidates) {
+    if (id.length < 3) continue;
+    for (final entry in normalizedEntries.entries) {
+      final key = entry.key;
+      if (key.length < 3) continue;
+      if (key == id || key.contains(id) || id.contains(key)) {
+        return entry.value;
+      }
+    }
+  }
+
+  return null;
+}
+
+double resolveMenuItemPlatformPrice(
+  MenuItem item,
+  String? channelId, {
+  List<String> extraAliases = const [],
+}) {
   final base = item.price;
   final channel = normalizePricingChannelId(channelId);
-  if (channel.isEmpty) return base;
-  final map = item.platformPrices;
-  final hit = map[channel];
+  if (channel.isEmpty && extraAliases.isEmpty) return base;
+  final hit = lookupPlatformPrice(
+    item.platformPrices,
+    channel,
+    extraAliases: extraAliases,
+  );
   if (hit != null && hit > 0) return hit;
-  final posAlias = map['pos'];
+  final posAlias = item.platformPrices['pos'];
   if (channel.startsWith('pos_') && posAlias != null && posAlias > 0) {
     return posAlias;
   }

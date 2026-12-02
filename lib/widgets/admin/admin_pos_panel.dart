@@ -52,6 +52,7 @@ import 'pos/pos_kitchen_selector.dart';
 import 'pos/pos_delivery_dispatch.dart';
 import 'pos/pos_fast_modifiers_dialog.dart';
 import 'pos/pos_platform_selector.dart';
+import 'pos/pos_checkout_payment_dialog.dart';
 import 'pos/pos_split_cash_knet_fields.dart';
 import 'pos/pos_compact_toolbar.dart';
 import 'pos/pos_theme.dart';
@@ -432,6 +433,11 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         platformId: _platformSelection.platform.id,
         orderMode: _orderMode,
       );
+
+  List<String> get _platformPriceAliases => [
+        _platformSelection.platform.id,
+        _platformSelection.platform.name,
+      ];
 
   String get _salesChannelOrderSource {
     if (_isDineIn) return 'pos_dine_in';
@@ -2573,6 +2579,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                               displayUnitPrice: resolveMenuItemPlatformPrice(
                                 item,
                                 channel,
+                                extraAliases: _platformPriceAliases,
                               ),
                               onTap: () => unawaited(_handleMenuItemTap(item)),
                             ),
@@ -3398,76 +3405,41 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     );
   }
 
-  Widget _buildPaymentSelector() {
-    final s = AppStrings.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: _PaymentModeButton(
-                label: s.cash,
-                icon: Icons.payments_outlined,
-                color: const Color(0xFF059669),
-                selected: _payMode == PosPayMode.cash,
-                onTap: () => setState(() {
-                  _payMode = PosPayMode.cash;
-                  _syncPaymentMethodFromMode();
-                }),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _PaymentModeButton(
-                label: 'K-Net',
-                icon: Icons.credit_card,
-                color: const Color(0xFF2563EB),
-                selected: _payMode == PosPayMode.knet,
-                onTap: () => setState(() {
-                  _payMode = PosPayMode.knet;
-                  _syncPaymentMethodFromMode();
-                }),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _PaymentModeButton(
-          label: s.tr('ومض', 'Wamd'),
-          icon: Icons.flash_on_outlined,
-          color: const Color(0xFF0D9488),
-          selected: _payMode == PosPayMode.wamd,
-          onTap: () => setState(() {
-            _payMode = PosPayMode.wamd;
-            _syncPaymentMethodFromMode();
-          }),
-        ),
-        if (_payMode == PosPayMode.wamd) ...[
-          const SizedBox(height: 8),
-          Text(
-            s.tr(
-              'تُغلق الفاتورة فوراً وتبقى المبيعات معلّقة حتى يعتمد المدير الدفع.',
-              'Invoice closes now; sales count after manager confirms Wamd.',
-            ),
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: PosTheme.orange,
-            ),
-          ),
-        ],
-        if (_payMode == PosPayMode.split) ...[
-          const SizedBox(height: 10),
-          PosSplitCashKnetFields(
-            total: _grandTotal,
-            cashController: _splitCashController,
-            knetController: _splitKnetController,
-            onChanged: () => setState(_syncPaymentMethodFromMode),
-          ),
-        ],
-      ],
+  Future<void> _openCheckoutPaymentDialog() async {
+    if (_submitting) return;
+    if (!_splitPaymentReady && _payMode == PosPayMode.split) return;
+
+    final result = await showPosCheckoutPaymentDialog(
+      context: context,
+      grandTotal: _grandTotal,
+      initialMode: _payMode,
+      splitCashController: _splitCashController,
+      splitKnetController: _splitKnetController,
+      splitPaymentReady: _splitPaymentReady,
+      canHoldPickup: _canHoldLocalPickup,
+      isSettlingHeldPickup: _isSettlingHeldPickup,
+      onPayModeChanged: (mode) {
+        if (!mounted) return;
+        setState(() => _payMode = mode);
+      },
+      onSyncPaymentMethod: () {
+        if (!mounted) return;
+        setState(_syncPaymentMethodFromMode);
+      },
+      onSplitFieldsChanged: () {
+        if (!mounted) return;
+        setState(_syncPaymentMethodFromMode);
+      },
     );
+
+    if (!mounted || result == null) return;
+    if (result == PosCheckoutPaymentDialogResult.hold) {
+      unawaited(_holdPickupOrder());
+      return;
+    }
+    if (result == PosCheckoutPaymentDialogResult.pay) {
+      await _completeAndPrint(PosReceiptKind.customer);
+    }
   }
 
   /// Subtotal, payment, totals, split/hold, kitchen/invoice — pinned at panel bottom.
@@ -3484,7 +3456,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         child: LayoutBuilder(
           builder: (context, _) {
             final maxDockHeight =
-                (MediaQuery.sizeOf(context).height * 0.52).clamp(220.0, 560.0);
+                (MediaQuery.sizeOf(context).height * 0.38).clamp(180.0, 420.0);
             return Container(
               width: double.infinity,
               decoration: const BoxDecoration(
@@ -3608,8 +3580,6 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
               ),
             ),
           const SizedBox(height: 8),
-          _buildPaymentSelector(),
-          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
@@ -3683,190 +3653,60 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
   Widget _buildCheckoutActionRows({bool compact = false}) {
     final s = AppStrings.of(context);
     final btnH = compact ? 56.0 : 62.0;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Row(
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-                Expanded(
-                  child: _PaymentModeButton(
-                    label: s.tr(
-                      'تقسيم دفع (كاش + كي نت)',
-                      'Split (Cash + K-Net)',
-                    ),
-                    icon: Icons.call_split,
-                    color: const Color(0xFF7C3AED),
-                    compact: true,
-                    selected: _payMode == PosPayMode.split,
-                    onTap: () => setState(() {
-                      _payMode = PosPayMode.split;
-                      _syncPaymentMethodFromMode();
-                      if (_splitCashController.text.trim().isEmpty) {
-                        _splitCashController.text = '0.000';
-                        _splitKnetController.text =
-                            _grandTotal.toStringAsFixed(3);
-                      }
-                    }),
-                  ),
-                ),
-                if (_canHoldLocalPickup) ...[
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: PosTheme.headerMaroon,
-                        side: const BorderSide(color: PosTheme.headerMaroon),
-                        minimumSize: const Size.fromHeight(44),
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: _submitting
-                          ? null
-                          : () => unawaited(_holdPickupOrder()),
-                      icon: const Icon(Icons.pause_circle_outline, size: 18),
-                      label: Text(
-                        s.tr(
-                          'تعليق الفاتورة / دفع لاحقاً',
-                          'Hold invoice / pay later',
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: PosTheme.orange,
-                      foregroundColor: Colors.white,
-                      minimumSize: Size.fromHeight(btnH),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    onPressed: _submitting || _dineInLocked
-                        ? null
-                        : () => _completeAndPrint(PosReceiptKind.kitchen),
-                    icon: const Icon(Icons.print_rounded, size: 22),
-                    label: Text(
-                      s.tr('مطبخ', 'Kitchen'),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: PosTheme.green,
-                      foregroundColor: Colors.white,
-                      minimumSize: Size.fromHeight(btnH),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    onPressed: _submitting || !_splitPaymentReady
-                        ? null
-                        : () => _completeAndPrint(PosReceiptKind.customer),
-                    icon: const Icon(Icons.receipt_long_rounded, size: 22),
-                    label: Text(
-                      _isSettlingHeldPickup
-                          ? s.tr('إغلاق الفاتورة / دفع', 'Close invoice / pay')
-                          : s.tr('فاتورة', 'Checkout'),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-      ],
-    );
-  }
-}
-
-class _PaymentModeButton extends StatelessWidget {
-  const _PaymentModeButton({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-    this.compact = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? color : PosTheme.surface,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          height: 44,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected ? color : PosTheme.border,
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: compact ? 17 : 18,
-                color: selected ? Colors.white : color,
+        Expanded(
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: PosTheme.orange,
+              foregroundColor: Colors.white,
+              minimumSize: Size.fromHeight(btnH),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
               ),
-              SizedBox(width: compact ? 4 : 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: compact ? 12.5 : 13.5,
-                    color: selected ? Colors.white : PosTheme.textPrimary,
-                  ),
-                ),
+            ),
+            onPressed: _submitting || _dineInLocked
+                ? null
+                : () => unawaited(_completeAndPrint(PosReceiptKind.kitchen)),
+            icon: const Icon(Icons.print_rounded, size: 22),
+            label: Text(
+              s.tr('مطبخ', 'Kitchen'),
+              style: const TextStyle(
+                fontWeight: FontWeight.w900,
+                fontSize: 15,
               ),
-            ],
+            ),
           ),
         ),
-      ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: PosTheme.headerMaroon,
+              foregroundColor: Colors.white,
+              minimumSize: Size.fromHeight(btnH),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            onPressed: _submitting
+                ? null
+                : () => unawaited(_openCheckoutPaymentDialog()),
+            icon: const Icon(Icons.receipt_long_rounded, size: 22),
+            label: Text(
+              _isSettlingHeldPickup
+                  ? s.tr('إغلاق الفاتورة / دفع', 'Close invoice / pay')
+                  : s.tr('دفع / فاتورة', 'Pay / invoice'),
+              style: const TextStyle(
+                fontWeight: FontWeight.w900,
+                fontSize: 15,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
