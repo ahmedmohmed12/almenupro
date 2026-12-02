@@ -1271,6 +1271,25 @@ class ApiService {
       payload['display_order'] = displayOrder;
     }
 
+    if (data.containsKey('platformPrices') || data.containsKey('platform_prices')) {
+      final raw = data['platformPrices'] ?? data['platform_prices'];
+      if (raw is Map) {
+        final prices = <String, double>{};
+        for (final entry in raw.entries) {
+          final key = entry.key.toString().trim();
+          if (key.isEmpty) continue;
+          final value = entry.value;
+          final amount = value is num
+              ? value.toDouble()
+              : double.tryParse(value?.toString() ?? '');
+          if (amount == null || amount <= 0) continue;
+          prices[key] = double.parse(amount.toStringAsFixed(3));
+        }
+        payload['platformPrices'] = prices;
+        payload['platform_prices'] = prices;
+      }
+    }
+
     return payload;
   }
 

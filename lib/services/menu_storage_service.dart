@@ -493,7 +493,32 @@ class MenuStorageService {
           .toString(),
       if (preserveFrom?['createdAt'] != null)
         'createdAt': preserveFrom!['createdAt'],
-    };
+    }..addAll(_platformPricesField(data, preserveFrom));
+  }
+
+  Map<String, dynamic> _platformPricesField(
+    Map<String, dynamic> data,
+    Map<String, dynamic>? preserveFrom,
+  ) {
+    if (data.containsKey('platformPrices') || data.containsKey('platform_prices')) {
+      final raw = data['platformPrices'] ?? data['platform_prices'];
+      if (raw is Map) {
+        return {
+          'platformPrices': Map<String, dynamic>.from(raw),
+          'platform_prices': Map<String, dynamic>.from(raw),
+        };
+      }
+      return {'platformPrices': <String, dynamic>{}, 'platform_prices': <String, dynamic>{}};
+    }
+    final previous =
+        preserveFrom?['platformPrices'] ?? preserveFrom?['platform_prices'];
+    if (previous is Map) {
+      return {
+        'platformPrices': Map<String, dynamic>.from(previous),
+        'platform_prices': Map<String, dynamic>.from(previous),
+      };
+    }
+    return {};
   }
 
   double _toDouble(Object? value) {
