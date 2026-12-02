@@ -32,6 +32,62 @@ Future<ShiftSession?> showPosCloseShiftDialog(
   );
 }
 
+ShiftSummary _mergeShiftSummaries(ShiftSummary server, ShiftSummary local) {
+  final localWamdRicher = local.wamdSales > server.wamdSales + 0.0005;
+  final wamd = localWamdRicher ? local.wamdSales : server.wamdSales;
+  final gross = localWamdRicher
+      ? (local.grossSales > server.grossSales ? local.grossSales : server.grossSales)
+      : (server.grossSales >= local.grossSales ? server.grossSales : local.grossSales);
+  final pendingCount = server.pendingWamdCount >= local.pendingWamdCount
+      ? server.pendingWamdCount
+      : local.pendingWamdCount;
+  final pendingAmount = server.pendingWamdAmount >= local.pendingWamdAmount
+      ? server.pendingWamdAmount
+      : local.pendingWamdAmount;
+  return ShiftSummary(
+    orderCount: server.orderCount > 0 ? server.orderCount : local.orderCount,
+    voidCount: server.voidCount > 0 ? server.voidCount : local.voidCount,
+    refundCount: server.refundCount > 0 ? server.refundCount : local.refundCount,
+    cashSales:
+        localWamdRicher ? local.cashSales : (server.cashSales > 0 ? server.cashSales : local.cashSales),
+    knetSales:
+        localWamdRicher ? local.knetSales : (server.knetSales > 0 ? server.knetSales : local.knetSales),
+    wamdSales: wamd,
+    pendingWamdCount: pendingCount,
+    pendingWamdAmount: pendingAmount,
+    wamdShiftCloseLiability: server.wamdShiftCloseLiability > 0
+        ? server.wamdShiftCloseLiability
+        : local.wamdShiftCloseLiability,
+    electronicSales:
+        server.electronicSales > 0 ? server.electronicSales : local.electronicSales,
+    grossSales: gross,
+    discountTotal: server.discountTotal,
+    refundTotal: server.refundTotal > 0 ? server.refundTotal : local.refundTotal,
+    deliveryExpenses:
+        server.deliveryExpenses > 0 ? server.deliveryExpenses : local.deliveryExpenses,
+    pendingDrawerExpenses: server.pendingDrawerExpenses,
+    approvedDrawerExpenses: server.approvedDrawerExpenses,
+    rejectedDrawerExpenses: server.rejectedDrawerExpenses,
+    cashShortageFromRejectedExpenses: server.cashShortageFromRejectedExpenses,
+    expectedCash: server.expectedCash > 0 ? server.expectedCash : local.expectedCash,
+    actualCash: server.actualCash,
+    discrepancy: server.discrepancy,
+    discrepancyType: server.discrepancyType,
+    dineInSales: server.dineInSales,
+    dineInCount: server.dineInCount,
+    takeawaySales: server.takeawaySales,
+    takeawayCount: server.takeawayCount,
+    deliverySales: server.deliverySales,
+    deliveryCount: server.deliveryCount,
+    websiteSales: server.websiteSales,
+    websiteCount: server.websiteCount,
+    posSales: server.posSales,
+    posCount: server.posCount,
+    cashierVoidDebt: server.cashierVoidDebt,
+    approvedKitchenVoidAmount: server.approvedKitchenVoidAmount,
+  );
+}
+
 ShiftSummary _summarizeOrders(
   List<Order> orders,
   ShiftSession shift, [
@@ -74,16 +130,31 @@ ShiftSummary _summarizeOrders(
     orderCount += 1;
     final total = order.totalPrice;
     final split = shiftPaymentBreakdown(order);
-    if (split.cash > 0 || split.knet > 0 || split.wamd > 0) {
-      cashSales += split.cash;
-      knetSales += split.knet;
-      wamdSales += split.wamd;
+    var cashPart = split.cash;
+    var knetPart = split.knet;
+    var wamdPart = split.wamd;
+    final wamdStatus = (normalizeWamdStatus(order) ?? '').toLowerCase();
+    if (wamdStatus == 'approved' && orderUsesWamdPayment(order)) {
+      final wamdAmt = wamdAmountOfOrder(order);
+      if (wamdAmt > wamdPart + 0.0005) {
+        if (knetPart >= wamdAmt - 0.001 && cashPart < 0.001) {
+          knetPart = 0;
+        }
+        if (cashPart >= wamdAmt - 0.001 && knetPart < 0.001) {
+          cashPart = 0;
+        }
+        wamdPart = wamdAmt;
+      }
+    }
+    if (cashPart > 0 || knetPart > 0 || wamdPart > 0) {
+      cashSales += cashPart;
+      knetSales += knetPart;
+      wamdSales += wamdPart;
     } else if (isCashPaymentMethod(order.paymentMethod)) {
       cashSales += total;
     } else if (isKnetPaymentMethod(order.paymentMethod)) {
       knetSales += total;
-    } else if (normalizeWamdStatus(order) == 'approved' &&
-        orderUsesWamdPayment(order)) {
+    } else if (wamdStatus == 'approved' && orderUsesWamdPayment(order)) {
       wamdSales += wamdAmountOfOrder(order);
     } else if ((order.paymentMethod ?? '').trim().isNotEmpty) {
       electronicSales += total;
@@ -266,8 +337,10 @@ class _PosCloseShiftDialogState extends State<_PosCloseShiftDialog> {
       final shift = live ?? widget.shift;
       setState(() {
         _shift = shift;
-        // Prefer server live summary (includes channel breakdown).
-        _summary = live?.summary ?? _summarizeOrders(orders, shift, requests);
+        final localSummary = _summarizeOrders(orders, shift, requests);
+        _summary = live?.summary == null
+            ? localSummary
+            : _mergeShiftSummaries(live!.summary, localSummary);
         _pending = pendingOrdersForShift(orders, shift.id);
         _voidLiabilities = liabilityResult.summary;
         _loadingSummary = false;

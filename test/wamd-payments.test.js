@@ -73,6 +73,24 @@ test('approved wamd order counts in wamdSales not knet', () => {
   assert.equal(summary.knetSales, 0);
 });
 
+test('approved wamd misclassified as knet moves to wamdSales', () => {
+  const order = {
+    id: 'ord_m1',
+    shiftId: shift.id,
+    status: 'delivered',
+    paymentStatus: 'paid',
+    paymentMethod: 'ومض',
+    payments: [{ method: 'knet', amount: 5.5 }],
+    totalPrice: 5.5,
+    wamdStatus: 'approved',
+    createdFromPos: true,
+    orderType: 'pickup',
+  };
+  const summary = computeShiftSummary([order], shift);
+  assert.equal(summary.wamdSales, 5.5);
+  assert.equal(summary.knetSales, 0);
+});
+
 test('reject wamd records liability once and blocks duplicate reject', async () => {
   const wamdStore = memoryStore();
   const ordersStore = memoryStore([
