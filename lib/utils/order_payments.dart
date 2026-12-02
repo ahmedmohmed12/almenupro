@@ -34,29 +34,30 @@ bool isSplitCashKnetOrder(Order order) {
   return cash > 0 && knet > 0;
 }
 
-({double cash, double knet}) shiftPaymentBreakdown(Order order) {
+({double cash, double knet, double wamd}) shiftPaymentBreakdown(Order order) {
   final lines = orderPaymentLines(order);
   var cash = 0.0;
   var knet = 0.0;
+  var wamd = 0.0;
   for (final line in lines) {
     if (line.isCash) cash += line.amount;
     if (line.isKnet) knet += line.amount;
-    if (line.isWamd) knet += line.amount;
+    if (line.isWamd) wamd += line.amount;
   }
-  if (cash > 0 || knet > 0) {
-    return (cash: money3(cash), knet: money3(knet));
+  if (cash > 0 || knet > 0 || wamd > 0) {
+    return (cash: money3(cash), knet: money3(knet), wamd: money3(wamd));
   }
   final total = order.totalPrice;
   if (isCashPaymentMethod(order.paymentMethod)) {
-    return (cash: money3(total), knet: 0);
+    return (cash: money3(total), knet: 0, wamd: 0);
   }
   if (isKnetPaymentMethod(order.paymentMethod)) {
-    return (cash: 0, knet: money3(total));
+    return (cash: 0, knet: money3(total), wamd: 0);
   }
   if (isWamdPaymentMethod(order.paymentMethod)) {
-    return (cash: 0, knet: money3(total));
+    return (cash: 0, knet: 0, wamd: money3(total));
   }
-  return (cash: 0, knet: 0);
+  return (cash: 0, knet: 0, wamd: 0);
 }
 
 String formatOrderPaymentSummary(Order order) {

@@ -495,6 +495,7 @@ class Order {
     this.paymentStatus,
     this.paidAt,
     this.heldShiftId,
+    this.wamdStatus,
   });
 
   final String id;
@@ -567,6 +568,8 @@ class Order {
   final DateTime? paidAt;
   /// Shift id when the order was held (audit); revenue uses [shiftId] after pay.
   final String? heldShiftId;
+  /// `pending` | `approved` | `rejected` for Wamd transfer orders.
+  final String? wamdStatus;
 
   DateTime? get resolvedAutoReleaseTime {
     if (autoReleaseTime != null) return autoReleaseTime;
@@ -910,6 +913,8 @@ class Order {
       paidAt: _tryParseDateTime(map['paidAt'] ?? map['paid_at']),
       heldShiftId:
           map['heldShiftId']?.toString() ?? map['held_shift_id']?.toString(),
+      wamdStatus:
+          map['wamdStatus']?.toString() ?? map['wamd_status']?.toString(),
     );
   }
 

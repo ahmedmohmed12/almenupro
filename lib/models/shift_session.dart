@@ -5,6 +5,10 @@ class ShiftSummary {
     this.refundCount = 0,
     this.cashSales = 0,
     this.knetSales = 0,
+    this.wamdSales = 0,
+    this.pendingWamdCount = 0,
+    this.pendingWamdAmount = 0,
+    this.wamdShiftCloseLiability = 0,
     this.electronicSales = 0,
     this.grossSales = 0,
     this.discountTotal = 0,
@@ -37,6 +41,10 @@ class ShiftSummary {
   final int refundCount;
   final double cashSales;
   final double knetSales;
+  final double wamdSales;
+  final int pendingWamdCount;
+  final double pendingWamdAmount;
+  final double wamdShiftCloseLiability;
   final double electronicSales;
   final double grossSales;
   final double discountTotal;
@@ -93,6 +101,12 @@ class ShiftSummary {
       refundCount: asInt(const ['refundCount', 'refund_count']),
       cashSales: asDouble(const ['cashSales', 'cash_sales']),
       knetSales: asDouble(const ['knetSales', 'knet_sales']),
+      wamdSales: asDouble(const ['wamdSales', 'wamd_sales']),
+      pendingWamdCount: asInt(const ['pendingWamdCount', 'pending_wamd_count']),
+      pendingWamdAmount: asDouble(const ['pendingWamdAmount', 'pending_wamd_amount']),
+      wamdShiftCloseLiability: asDouble(
+        const ['wamdShiftCloseLiability', 'wamd_shift_close_liability'],
+      ),
       electronicSales: asDouble(const ['electronicSales', 'electronic_sales']),
       grossSales: asDouble(const ['grossSales', 'gross_sales']),
       discountTotal: asDouble(const ['discountTotal', 'discount_total']),
@@ -137,6 +151,10 @@ class ShiftSummary {
         'refundCount': refundCount,
         'cashSales': cashSales,
         'knetSales': knetSales,
+        'wamdSales': wamdSales,
+        'pendingWamdCount': pendingWamdCount,
+        'pendingWamdAmount': pendingWamdAmount,
+        'wamdShiftCloseLiability': wamdShiftCloseLiability,
         'electronicSales': electronicSales,
         'grossSales': grossSales,
         'discountTotal': discountTotal,

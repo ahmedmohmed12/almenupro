@@ -40,6 +40,7 @@ ShiftSummary _summarizeOrders(
   var voidCount = 0;
   var cashSales = 0.0;
   var knetSales = 0.0;
+  var wamdSales = 0.0;
   var electronicSales = 0.0;
   var refundTotal = 0.0;
   var deliveryExpenses = 0.0;
@@ -65,9 +66,10 @@ ShiftSummary _summarizeOrders(
     orderCount += 1;
     final total = order.totalPrice;
     final split = shiftPaymentBreakdown(order);
-    if (split.cash > 0 || split.knet > 0) {
+    if (split.cash > 0 || split.knet > 0 || split.wamd > 0) {
       cashSales += split.cash;
       knetSales += split.knet;
+      wamdSales += split.wamd;
     } else if (isCashPaymentMethod(order.paymentMethod)) {
       cashSales += total;
     } else if (isKnetPaymentMethod(order.paymentMethod)) {
@@ -134,13 +136,14 @@ ShiftSummary _summarizeOrders(
     voidCount: voidCount,
     cashSales: cashSales,
     knetSales: knetSales,
+    wamdSales: wamdSales,
     electronicSales: electronicSales,
     refundTotal: refundTotal,
     deliveryExpenses: deliveryExpenses,
     pendingDrawerExpenses: pendingDrawer,
     approvedDrawerExpenses: approvedDrawer,
     expectedCash: expectedCash,
-    grossSales: cashSales + knetSales + electronicSales,
+    grossSales: cashSales + knetSales + wamdSales + electronicSales,
     dineInSales: dineInSales,
     dineInCount: dineInCount,
     takeawaySales: takeawaySales,
@@ -182,6 +185,7 @@ class _PosCloseShiftDialogState extends State<_PosCloseShiftDialog> {
   );
   String? _approvedRequestId;
   var _remoteRejected = false;
+  var _acknowledgeWamdLiability = false;
   KitchenVoidLiabilitySummary _voidLiabilities = const KitchenVoidLiabilitySummary();
 
   @override
@@ -264,7 +268,16 @@ class _PosCloseShiftDialogState extends State<_PosCloseShiftDialog> {
 
     final cashier = PosOperationsService.instance.cashierSession;
     final roleId = cashier?.staff.roleId ?? _shift.roleId;
-  if (_pending.hasPending) {
+    final pendingWamd = _summary.pendingWamdCount > 0 || _shift.summary.pendingWamdCount > 0;
+    if (pendingWamd && !_acknowledgeWamdLiability) {
+      setState(
+        () => _error =
+            'يوجد حوالات ومض معلّقة — اعتمدها من المدير أو فعّل تسجيل المديونية عند الإغلاق.',
+      );
+      return;
+    }
+
+    if (_pending.hasPending) {
       final reason = _pendingReasonController.text.trim().isNotEmpty
           ? _pendingReasonController.text.trim()
           : _notesController.text.trim();
@@ -315,6 +328,8 @@ class _PosCloseShiftDialogState extends State<_PosCloseShiftDialog> {
             : null,
         pendingCloseReason: pendingReason,
         approvalRequestId: _approvedRequestId,
+        acknowledgeWamdLiability:
+            pendingWamd && _acknowledgeWamdLiability,
       );
       if (!mounted) return;
       Navigator.of(context).pop(closed);
@@ -387,10 +402,20 @@ class _PosCloseShiftDialogState extends State<_PosCloseShiftDialog> {
                   'مبيعات K-Net',
                   '${summary.knetSales.toStringAsFixed(3)} د.ك',
                 ),
+                if (summary.wamdSales > 0)
+                  _summaryRow(
+                    'مبيعات ومض',
+                    '${summary.wamdSales.toStringAsFixed(3)} د.ك',
+                  ),
                 _summaryRow(
                   'مبيعات إلكترونية',
                   '${summary.electronicSales.toStringAsFixed(3)} د.ك',
                 ),
+                if (summary.pendingWamdCount > 0)
+                  _summaryRow(
+                    'ومض معلّق (غير معتمد)',
+                    '${summary.pendingWamdAmount.toStringAsFixed(3)} د.ك — ${summary.pendingWamdCount} فاتورة',
+                  ),
                 const SizedBox(height: 4),
                 const Text(
                   'القنوات',
@@ -426,6 +451,41 @@ class _PosCloseShiftDialogState extends State<_PosCloseShiftDialog> {
                 _summaryRow(
                   'النقد المتوقع',
                   '${expectedCash.toStringAsFixed(3)} د.ك',
+                ),
+              ],
+              if (!_loadingSummary &&
+                  (summary.pendingWamdCount > 0 ||
+                      _shift.summary.pendingWamdCount > 0)) ...[
+                const SizedBox(height: 12),
+                Material(
+                  color: const Color(0xFFFFF3E0),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'حوالات ومض بانتظار اعتماد المدير',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          'المبلغ المعلّق: ${(summary.pendingWamdAmount > 0 ? summary.pendingWamdAmount : _shift.summary.pendingWamdAmount).toStringAsFixed(3)} د.ك',
+                        ),
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          value: _acknowledgeWamdLiability,
+                          onChanged: (value) => setState(
+                            () => _acknowledgeWamdLiability = value == true,
+                          ),
+                          title: const Text(
+                            'تسجيل مديونية على الكاشير بقيمة الحوالات غير المعتمدة عند الإغلاق',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
               if (!_loadingSummary &&
@@ -708,6 +768,18 @@ Widget shiftSummaryPaymentRows(
       _summaryRow('عدد الطلبات', '${summary.orderCount}'),
       _summaryRow('مبيعات كاش', '${summary.cashSales.toStringAsFixed(3)} د.ك'),
       _summaryRow('مبيعات K-Net', '${summary.knetSales.toStringAsFixed(3)} د.ك'),
+      if (summary.wamdSales > 0)
+        _summaryRow('مبيعات ومض', '${summary.wamdSales.toStringAsFixed(3)} د.ك'),
+      if (summary.pendingWamdCount > 0)
+        _summaryRow(
+          'ومض معلّق',
+          '${summary.pendingWamdAmount.toStringAsFixed(3)} د.ك',
+        ),
+      if (summary.wamdShiftCloseLiability > 0)
+        _summaryRow(
+          'مديونية ومض عند الإغلاق',
+          '${summary.wamdShiftCloseLiability.toStringAsFixed(3)} د.ك',
+        ),
       if (summary.electronicSales > 0)
         _summaryRow(
           'مبيعات إلكترونية',

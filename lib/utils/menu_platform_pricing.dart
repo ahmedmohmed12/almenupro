@@ -65,6 +65,21 @@ double resolveMenuItemPlatformPrice(MenuItem item, String? channelId) {
   return base;
 }
 
+/// Reprices open POS cart lines for the active sales channel (instant UI + totals).
+List<CartItem> repriceCartForChannel(
+  List<CartItem> cart,
+  String channelId,
+) {
+  if (cart.isEmpty) return cart;
+  return [
+    for (final row in cart)
+      if (row.lockedUnitPrice != null)
+        row
+      else
+        row.copyWith(pricingChannelId: channelId),
+  ];
+}
+
 String resolvePosPricingChannelId({
   required bool isDineIn,
   required bool isExternalPlatform,

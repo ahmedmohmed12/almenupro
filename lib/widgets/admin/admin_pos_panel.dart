@@ -440,12 +440,16 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
   }
 
   void _repriceCartForCurrentChannel() {
-    if (_cart.isEmpty) return;
-    final channel = _pricingChannelId;
-    for (var i = 0; i < _cart.length; i++) {
-      _cart[i] = _cart[i].copyWith(pricingChannelId: channel);
-    }
+    final repriced = repriceCartForChannel(List<CartItem>.from(_cart), _pricingChannelId);
+    _cart
+      ..clear()
+      ..addAll(repriced);
     _bumpCart();
+  }
+
+  void _onSalesChannelChanged() {
+    _repriceCartForCurrentChannel();
+    _refreshPosChrome();
   }
 
   void _applyPlatformSelection(
@@ -461,11 +465,12 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     final sameMode = orderMode == null || orderMode == _orderMode;
     if (samePlatform && sameMode) return;
 
-    _platformSelection = next;
-    if (orderMode != null) _orderMode = orderMode;
-    if (isPickup != null) _isPickup = isPickup;
-    _repriceCartForCurrentChannel();
-    _refreshPosChrome();
+    setState(() {
+      _platformSelection = next;
+      if (orderMode != null) _orderMode = orderMode;
+      if (isPickup != null) _isPickup = isPickup;
+    });
+    _onSalesChannelChanged();
   }
 
   void _onSettingsChanged() {
@@ -1190,7 +1195,11 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       return;
     }
     if (item.hasCustomizations) {
-      final cartItem = await showPosFastModifiersDialog(context, item);
+      final cartItem = await showPosFastModifiersDialog(
+        context,
+        item,
+        pricingChannelId: _pricingChannelId,
+      );
       if (cartItem != null && mounted) {
         _cart.add(cartItem);
         _bumpCart();
@@ -1648,7 +1657,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       final checkoutPayments = awaitingQr ? null : _checkoutPayments;
       final shift = PosOperationsService.instance.activeShift;
       var order = OrdersDemoService.orderFromCart(
-        cartItems: List.from(_cart),
+        cartItems: CartItem.freezeLinesForInvoice(List.from(_cart)),
         customerName: customerName,
         phone: phone,
         address: 'طاولة ${table.displayName}',
@@ -1845,7 +1854,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       final shift = PosOperationsService.instance.activeShift;
       final schedule = _isScheduled ? _scheduleSnapshot() : null;
       final order = await OrdersService.instance.submitOrderFromCart(
-        cartItems: List.from(_cart),
+        cartItems: CartItem.freezeLinesForInvoice(List.from(_cart)),
         customerName: _customerContactOptional
             ? _posCustomerName()
             : _nameController.text.trim(),
@@ -2131,7 +2140,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       final payNow = snapshot.kind == PosReceiptKind.customer;
       final cartForSubmit = kitchenOnly
           ? stampKitchenDispatched(snapshot.cart)
-          : snapshot.cart;
+          : CartItem.freezeLinesForInvoice(List.from(snapshot.cart));
 
       if (snapshot.isPickup && kitchenOnly) {
         final order = await OrdersService.instance.submitHeldPickupFromCart(
@@ -2545,24 +2554,30 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                       s.tr('لا توجد أصناف مطابقة', 'No matching items'),
                     ),
                   )
-                : GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
-                    cacheExtent: 360,
-                    gridDelegate: gridDelegate,
-                    itemCount: menuItems.length,
-                    itemBuilder: (context, index) {
-                      final item = menuItems[index];
-                      return RepaintBoundary(
-                        child: PosMenuItemCard(
-                          key: ValueKey(item.id),
-                          item: item,
-                          compact: true,
-                          displayUnitPrice: resolveMenuItemPlatformPrice(
-                            item,
-                            _pricingChannelId,
-                          ),
-                          onTap: () => unawaited(_handleMenuItemTap(item)),
-                        ),
+                : ListenableBuilder(
+                    listenable: _cartTick,
+                    builder: (context, _) {
+                      final channel = _pricingChannelId;
+                      return GridView.builder(
+                        padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+                        cacheExtent: 360,
+                        gridDelegate: gridDelegate,
+                        itemCount: menuItems.length,
+                        itemBuilder: (context, index) {
+                          final item = menuItems[index];
+                          return RepaintBoundary(
+                            child: PosMenuItemCard(
+                              key: ValueKey('${item.id}-$channel'),
+                              item: item,
+                              compact: true,
+                              displayUnitPrice: resolveMenuItemPlatformPrice(
+                                item,
+                                channel,
+                              ),
+                              onTap: () => unawaited(_handleMenuItemTap(item)),
+                            ),
+                          );
+                        },
                       );
                     },
                   ),
@@ -2681,10 +2696,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         if (!mounted) return;
         _formKey.currentState?.reset();
       });
-    } else if (mode != 'platforms') {
-      _repriceCartForCurrentChannel();
-      _refreshPosChrome();
-    }
+    _onSalesChannelChanged();
 
     if (mode == 'delivery' || mode == 'scheduled') {
       unawaited(_openDeliveryAddressDialog());

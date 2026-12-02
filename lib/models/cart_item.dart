@@ -42,6 +42,7 @@ class CartItem {
     this.isSentToKitchen = false,
     this.sentToKitchenAt,
     this.pricingChannelId,
+    this.lockedUnitPrice,
   });
 
   final String id;
@@ -56,8 +57,11 @@ class CartItem {
   final DateTime? sentToKitchenAt;
   /// Sales channel used when this line was priced (POS / platform).
   final String? pricingChannelId;
+  /// Snapshot at invoice time — immune to later channel repricing.
+  final double? lockedUnitPrice;
 
   double get unitPrice {
+    if (lockedUnitPrice != null) return lockedUnitPrice!;
     final modifiers =
         selectedOptions.fold<double>(0, (sum, option) => sum + option.price);
     final base = resolveMenuItemPlatformPrice(menuItem, pricingChannelId);
@@ -85,6 +89,7 @@ class CartItem {
     bool? isSentToKitchen,
     DateTime? sentToKitchenAt,
     String? pricingChannelId,
+    double? lockedUnitPrice,
   }) {
     return CartItem(
       id: id ?? this.id,
@@ -98,6 +103,12 @@ class CartItem {
       isSentToKitchen: isSentToKitchen ?? this.isSentToKitchen,
       sentToKitchenAt: sentToKitchenAt ?? this.sentToKitchenAt,
       pricingChannelId: pricingChannelId ?? this.pricingChannelId,
+      lockedUnitPrice: lockedUnitPrice ?? this.lockedUnitPrice,
     );
   }
+
+  CartItem frozenForInvoice() => copyWith(lockedUnitPrice: unitPrice);
+
+  static List<CartItem> freezeLinesForInvoice(List<CartItem> lines) =>
+      lines.map((row) => row.frozenForInvoice()).toList();
 }

@@ -3,13 +3,15 @@ import 'package:flutter/services.dart';
 
 import '../../../models/cart_item.dart';
 import '../../../models/menu_item.dart';
+import '../../../utils/menu_platform_pricing.dart';
 import 'pos_theme.dart';
 
 /// Foodics-style modifiers sheet for POS item customizations.
 Future<CartItem?> showPosFastModifiersDialog(
   BuildContext context,
-  MenuItem item,
-) async {
+  MenuItem item, {
+  String? pricingChannelId,
+}) async {
   return showGeneralDialog<CartItem>(
     context: context,
     barrierDismissible: true,
@@ -19,7 +21,10 @@ Future<CartItem?> showPosFastModifiersDialog(
     pageBuilder: (context, animation, secondaryAnimation) {
       return Align(
         alignment: Alignment.bottomCenter,
-        child: _PosFastModifiersSheet(item: item),
+        child: _PosFastModifiersSheet(
+          item: item,
+          pricingChannelId: pricingChannelId,
+        ),
       );
     },
   );
@@ -40,9 +45,13 @@ class _OptionGroupView {
 }
 
 class _PosFastModifiersSheet extends StatefulWidget {
-  const _PosFastModifiersSheet({required this.item});
+  const _PosFastModifiersSheet({
+    required this.item,
+    this.pricingChannelId,
+  });
 
   final MenuItem item;
+  final String? pricingChannelId;
 
   @override
   State<_PosFastModifiersSheet> createState() => _PosFastModifiersSheetState();
@@ -111,7 +120,11 @@ class _PosFastModifiersSheetState extends State<_PosFastModifiersSheet> {
 
   double get _unitPrice {
     final mods = _selectedOptions.fold<double>(0, (sum, o) => sum + o.price);
-    return widget.item.price + mods;
+    final base = resolveMenuItemPlatformPrice(
+      widget.item,
+      widget.pricingChannelId,
+    );
+    return base + mods;
   }
 
   bool _validate() {
@@ -143,6 +156,7 @@ class _PosFastModifiersSheetState extends State<_PosFastModifiersSheet> {
       menuItem: widget.item,
       selectedOptions: _selectedOptions,
       quantity: _quantity,
+      pricingChannelId: widget.pricingChannelId,
       specialNotes: _notesController.text.trim().isEmpty
           ? null
           : _notesController.text.trim(),

@@ -1,5 +1,7 @@
 import '../models/order.dart';
 
+import 'order_channel_utils.dart' show isWamdPaymentMethod;
+import 'order_payments.dart' show orderPaymentLines;
 import 'pos_pending_orders.dart'
     show isPendingPosPickupOrder, pendingPosPickupOrders;
 
@@ -30,10 +32,28 @@ bool isPendingPickupPayment(Order order) {
   return isPendingPosPickupOrder(order);
 }
 
+String? normalizeWamdStatus(Order order) {
+  return order.wamdStatus?.trim().toLowerCase();
+}
+
+bool orderUsesWamdPayment(Order order) {
+  final lines = orderPaymentLines(order);
+  if (lines.any((line) => line.isWamd && line.amount > 0)) return true;
+  return isWamdPaymentMethod(order.paymentMethod);
+}
+
+bool isWamdExcludedFromShiftRevenue(Order order) {
+  final status = (normalizeWamdStatus(order) ?? '').trim().toLowerCase();
+  if (status == 'pending' || status == 'rejected') return true;
+  if (status.isEmpty && orderUsesWamdPayment(order)) return true;
+  return false;
+}
+
 /// Unpaid held pickup orders still open at the counter.
 bool countsTowardShiftRevenue(Order order) {
   if (order.status == OrderStatus.cancelled) return false;
   if (isPendingPickupPayment(order)) return false;
+  if (isWamdExcludedFromShiftRevenue(order)) return false;
   return true;
 }
 

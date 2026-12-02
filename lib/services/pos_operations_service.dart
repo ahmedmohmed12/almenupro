@@ -353,6 +353,7 @@ class PosOperationsService extends ChangeNotifier {
     String? approvalRequestId,
     String? authorizedById,
     String? authorizedByName,
+    bool acknowledgeWamdLiability = false,
   }) async {
     final response = await http
         .post(
@@ -375,6 +376,7 @@ class PosOperationsService extends ChangeNotifier {
               'approvalRequestId': approvalRequestId.trim(),
             if (authorizedById != null) 'authorizedById': authorizedById,
             if (authorizedByName != null) 'authorizedByName': authorizedByName,
+            if (acknowledgeWamdLiability) 'acknowledgeWamdLiability': true,
           }),
         )
         .timeout(const Duration(seconds: 30));
