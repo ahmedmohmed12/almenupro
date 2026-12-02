@@ -435,8 +435,10 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       );
 
   List<String> get _platformPriceAliases => [
+        _pricingChannelId,
         _platformSelection.platform.id,
         _platformSelection.platform.name,
+        _platformSelection.platform.storageKey,
       ];
 
   String get _salesChannelOrderSource {
@@ -446,7 +448,11 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
   }
 
   void _repriceCartForCurrentChannel() {
-    final repriced = repriceCartForChannel(List<CartItem>.from(_cart), _pricingChannelId);
+    final repriced = repriceCartForChannel(
+      List<CartItem>.from(_cart),
+      _pricingChannelId,
+      extraAliases: _platformPriceAliases,
+    );
     _cart
       ..clear()
       ..addAll(repriced);
@@ -455,6 +461,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
 
   void _onSalesChannelChanged() {
     _repriceCartForCurrentChannel();
+    if (mounted) setState(_syncPaymentMethodFromMode);
     _refreshPosChrome();
   }
 
@@ -1205,6 +1212,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         context,
         item,
         pricingChannelId: _pricingChannelId,
+        pricingAliases: _platformPriceAliases,
       );
       if (cartItem != null && mounted) {
         _cart.add(cartItem);
@@ -1224,6 +1232,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       _cart[index] = existing.copyWith(
         quantity: existing.quantity + 1,
         pricingChannelId: _pricingChannelId,
+        pricingAliases: _platformPriceAliases,
       );
     } else {
       _cart.add(
@@ -1233,6 +1242,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
           selectedOptions: const [],
           quantity: 1,
           pricingChannelId: _pricingChannelId,
+          pricingAliases: _platformPriceAliases,
         ),
       );
     }

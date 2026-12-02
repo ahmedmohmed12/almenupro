@@ -119,15 +119,19 @@ double resolveMenuItemPlatformPrice(
 /// Reprices open POS cart lines for the active sales channel (instant UI + totals).
 List<CartItem> repriceCartForChannel(
   List<CartItem> cart,
-  String channelId,
-) {
+  String channelId, {
+  List<String> extraAliases = const [],
+}) {
   if (cart.isEmpty) return cart;
   return [
     for (final row in cart)
       if (row.lockedUnitPrice != null)
         row
       else
-        row.copyWith(pricingChannelId: channelId),
+        row.copyWith(
+          pricingChannelId: channelId,
+          pricingAliases: extraAliases,
+        ),
   ];
 }
 

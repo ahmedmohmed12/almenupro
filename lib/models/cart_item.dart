@@ -42,6 +42,7 @@ class CartItem {
     this.isSentToKitchen = false,
     this.sentToKitchenAt,
     this.pricingChannelId,
+    this.pricingAliases = const [],
     this.lockedUnitPrice,
   });
 
@@ -57,6 +58,7 @@ class CartItem {
   final DateTime? sentToKitchenAt;
   /// Sales channel used when this line was priced (POS / platform).
   final String? pricingChannelId;
+  final List<String> pricingAliases;
   /// Snapshot at invoice time — immune to later channel repricing.
   final double? lockedUnitPrice;
 
@@ -64,7 +66,11 @@ class CartItem {
     if (lockedUnitPrice != null) return lockedUnitPrice!;
     final modifiers =
         selectedOptions.fold<double>(0, (sum, option) => sum + option.price);
-    final base = resolveMenuItemPlatformPrice(menuItem, pricingChannelId);
+    final base = resolveMenuItemPlatformPrice(
+      menuItem,
+      pricingChannelId,
+      extraAliases: pricingAliases,
+    );
     return base + modifiers;
   }
 
@@ -89,6 +95,7 @@ class CartItem {
     bool? isSentToKitchen,
     DateTime? sentToKitchenAt,
     String? pricingChannelId,
+    List<String>? pricingAliases,
     double? lockedUnitPrice,
   }) {
     return CartItem(
@@ -103,6 +110,7 @@ class CartItem {
       isSentToKitchen: isSentToKitchen ?? this.isSentToKitchen,
       sentToKitchenAt: sentToKitchenAt ?? this.sentToKitchenAt,
       pricingChannelId: pricingChannelId ?? this.pricingChannelId,
+      pricingAliases: pricingAliases ?? this.pricingAliases,
       lockedUnitPrice: lockedUnitPrice ?? this.lockedUnitPrice,
     );
   }

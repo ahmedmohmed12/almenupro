@@ -11,6 +11,7 @@ Future<CartItem?> showPosFastModifiersDialog(
   BuildContext context,
   MenuItem item, {
   String? pricingChannelId,
+  List<String> pricingAliases = const [],
 }) async {
   return showGeneralDialog<CartItem>(
     context: context,
@@ -24,6 +25,7 @@ Future<CartItem?> showPosFastModifiersDialog(
         child: _PosFastModifiersSheet(
           item: item,
           pricingChannelId: pricingChannelId,
+          pricingAliases: pricingAliases,
         ),
       );
     },
@@ -48,10 +50,12 @@ class _PosFastModifiersSheet extends StatefulWidget {
   const _PosFastModifiersSheet({
     required this.item,
     this.pricingChannelId,
+    this.pricingAliases = const [],
   });
 
   final MenuItem item;
   final String? pricingChannelId;
+  final List<String> pricingAliases;
 
   @override
   State<_PosFastModifiersSheet> createState() => _PosFastModifiersSheetState();
@@ -123,6 +127,7 @@ class _PosFastModifiersSheetState extends State<_PosFastModifiersSheet> {
     final base = resolveMenuItemPlatformPrice(
       widget.item,
       widget.pricingChannelId,
+      extraAliases: widget.pricingAliases,
     );
     return base + mods;
   }
@@ -157,6 +162,7 @@ class _PosFastModifiersSheetState extends State<_PosFastModifiersSheet> {
       selectedOptions: _selectedOptions,
       quantity: _quantity,
       pricingChannelId: widget.pricingChannelId,
+      pricingAliases: widget.pricingAliases,
       specialNotes: _notesController.text.trim().isEmpty
           ? null
           : _notesController.text.trim(),
