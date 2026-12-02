@@ -371,10 +371,14 @@ class _PosCloseShiftDialogState extends State<_PosCloseShiftDialog> {
             _summary.deliveryExpenses > 0
         ? _summary
         : _shift.summary;
-    final expectedCash = _shift.openingFloat +
-        summary.cashSales -
-        summary.refundTotal -
-        summary.deliveryExpenses;
+    final expectedCash = summary.expectedCash > 0
+        ? summary.expectedCash
+        : _shift.openingFloat +
+            summary.cashSales -
+            summary.refundTotal -
+            summary.deliveryExpenses -
+            summary.pendingDrawerExpenses -
+            summary.approvedDrawerExpenses;
     final roleId =
         PosOperationsService.instance.cashierSession?.staff.roleId ??
         _shift.roleId;
@@ -412,11 +416,10 @@ class _PosCloseShiftDialogState extends State<_PosCloseShiftDialog> {
                   'مبيعات K-Net',
                   '${summary.knetSales.toStringAsFixed(3)} د.ك',
                 ),
-                if (summary.wamdSales > 0)
-                  _summaryRow(
-                    'مبيعات ومض',
-                    '${summary.wamdSales.toStringAsFixed(3)} د.ك',
-                  ),
+                _summaryRow(
+                  'مبيعات ومض',
+                  '${summary.wamdSales.toStringAsFixed(3)} د.ك',
+                ),
                 _summaryRow(
                   'مبيعات إلكترونية',
                   '${summary.electronicSales.toStringAsFixed(3)} د.ك',
@@ -459,8 +462,23 @@ class _PosCloseShiftDialogState extends State<_PosCloseShiftDialog> {
                   ),
                 const Divider(),
                 _summaryRow(
+                  'إجمالي المبيعات',
+                  '${summary.grossSales.toStringAsFixed(3)} د.ك',
+                ),
+                _summaryRow(
                   'النقد المتوقع',
                   '${expectedCash.toStringAsFixed(3)} د.ك',
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'مبيعات ومض لا تُضاف للنقد المتوقع بالدرج',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: Colors.grey.shade700,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ],
               if (!_loadingSummary &&
@@ -778,8 +796,7 @@ Widget shiftSummaryPaymentRows(
       _summaryRow('عدد الطلبات', '${summary.orderCount}'),
       _summaryRow('مبيعات كاش', '${summary.cashSales.toStringAsFixed(3)} د.ك'),
       _summaryRow('مبيعات K-Net', '${summary.knetSales.toStringAsFixed(3)} د.ك'),
-      if (summary.wamdSales > 0)
-        _summaryRow('مبيعات ومض', '${summary.wamdSales.toStringAsFixed(3)} د.ك'),
+      _summaryRow('مبيعات ومض', '${summary.wamdSales.toStringAsFixed(3)} د.ك'),
       if (summary.pendingWamdCount > 0)
         _summaryRow(
           'ومض معلّق',

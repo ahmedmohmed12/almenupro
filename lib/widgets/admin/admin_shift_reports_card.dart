@@ -262,8 +262,7 @@ class _AdminShiftReportsCardState extends State<AdminShiftReportsCard> {
               _metricChip('النقد المتوقع بالدرج', expectedCash),
               _metricChip('مبيعات كاش', summary.cashSales),
               _metricChip('مبيعات K-Net', summary.knetSales),
-              if (summary.wamdSales > 0)
-                _metricChip('مبيعات ومض', summary.wamdSales),
+              _metricChip('مبيعات ومض', summary.wamdSales),
               _metricChip('إجمالي المبيعات', summary.grossSales),
             ],
           ),
