@@ -116,6 +116,10 @@ class CentralKitchenSettlement {
     required this.closedAt,
     this.note = '',
     this.scope = '',
+    this.kind = '',
+    this.paidAmount = 0,
+    this.previousBalance = 0,
+    this.remainingBalance = 0,
   });
 
   final String id;
@@ -125,16 +129,30 @@ class CentralKitchenSettlement {
   final String closedAt;
   final String note;
   final String scope;
+  final String kind;
+  final double paidAmount;
+  final double previousBalance;
+  final double remainingBalance;
+
+  bool get isPartial => kind == 'partial';
 
   factory CentralKitchenSettlement.fromJson(Map<String, dynamic> json) {
+    final paid =
+        (json['paidAmount'] as num?)?.toDouble() ??
+        (json['amount'] as num?)?.toDouble() ??
+        0;
     return CentralKitchenSettlement(
       id: json['id']?.toString() ?? '',
       branchId: json['branchId']?.toString() ?? '',
       branchName: json['branchName']?.toString() ?? '',
-      amount: (json['amount'] as num?)?.toDouble() ?? 0,
+      amount: (json['amount'] as num?)?.toDouble() ?? paid,
       closedAt: json['closedAt']?.toString() ?? '',
       note: json['note']?.toString() ?? '',
       scope: json['scope']?.toString() ?? '',
+      kind: json['kind']?.toString() ?? '',
+      paidAmount: paid,
+      previousBalance: (json['previousBalance'] as num?)?.toDouble() ?? 0,
+      remainingBalance: (json['remainingBalance'] as num?)?.toDouble() ?? 0,
     );
   }
 }

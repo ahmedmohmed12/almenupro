@@ -397,27 +397,160 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
   }
 
   Future<void> _settle({String? branchId, bool all = false}) async {
+    final branches = _state?.branches ?? const [];
+    CentralKitchenBranch? branch;
+    if (!all && branchId != null) {
+      for (final row in branches) {
+        if (row.id == branchId) {
+          branch = row;
+          break;
+        }
+      }
+    }
+    final openBefore = all ? (_state?.openTotal ?? 0) : (branch?.openBalance ?? 0);
+    if (openBefore <= 0.0005) return;
+
     final noteCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final paymentCtrl = TextEditingController();
+    var fullSettlement = true;
+
+    double? parsePayment() {
+      final raw = paymentCtrl.text.trim().replaceAll(',', '.');
+      if (raw.isEmpty) return null;
+      return double.tryParse(raw);
+    }
+
+    final result = await showDialog<({bool ok, bool full, double? payment})>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(all ? 'تصفية جميع الفروع' : 'تصفية رصيد الفرع'),
-        content: TextField(
-          controller: noteCtrl,
-          decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد التصفية')),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          double paidPreview = openBefore;
+          if (!all && !fullSettlement) {
+            paidPreview = parsePayment() ?? 0;
+            if (paidPreview < 0) paidPreview = 0;
+            if (paidPreview > openBefore) paidPreview = openBefore;
+          }
+          final remaining = (openBefore - paidPreview).clamp(0.0, openBefore);
+          final parsedPayment = parsePayment();
+          final paymentValid = fullSettlement ||
+              all ||
+              (parsedPayment != null && parsedPayment > 0.0005);
+
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: AlertDialog(
+              title: Text(all ? 'تصفية جميع الفروع' : 'سداد / تصفية رصيد الفرع'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (branch != null) ...[
+                      Text(
+                        branch.name,
+                        textDirection: TextDirection.rtl,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    Text(
+                      'الرصيد المفتوح الحالي: ${openBefore.toStringAsFixed(3)} د.ك',
+                      textDirection: TextDirection.rtl,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    if (!all) ...[
+                      const SizedBox(height: 12),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'تصفية كاملة (إغلاق الحساب وتصفير الرصيد)',
+                          textDirection: TextDirection.rtl,
+                        ),
+                        value: fullSettlement,
+                        onChanged: (value) => setLocal(() => fullSettlement = value),
+                      ),
+                      if (!fullSettlement) ...[
+                        const SizedBox(height: 4),
+                        TextField(
+                          controller: paymentCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
+                          ],
+                          decoration: const InputDecoration(
+                            labelText: 'مبلغ الدفعة (د.ك)',
+                            hintText: 'مثال: 20.000',
+                          ),
+                          onChanged: (_) => setLocal(() {}),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'المبلغ في هذه الدفعة: ${paidPreview.toStringAsFixed(3)} د.ك',
+                          textDirection: TextDirection.rtl,
+                        ),
+                        Text(
+                          'الرصيد المتبقي بعد الدفعة: ${remaining.toStringAsFixed(3)} د.ك',
+                          textDirection: TextDirection.rtl,
+                          style: TextStyle(
+                            fontWeight: remaining > 0.0005
+                                ? FontWeight.w800
+                                : FontWeight.w500,
+                            color: remaining > 0.0005
+                                ? const Color(0xFFB45309)
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ],
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: noteCtrl,
+                      decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)'),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, (ok: false, full: true, payment: null)),
+                  child: const Text('إلغاء'),
+                ),
+                FilledButton(
+                  onPressed: paymentValid
+                      ? () {
+                          final payment = fullSettlement || all
+                              ? null
+                              : parsePayment();
+                          Navigator.pop(
+                            ctx,
+                            (
+                              ok: true,
+                              full: fullSettlement || all,
+                              payment: payment,
+                            ),
+                          );
+                        }
+                      : null,
+                  child: Text(
+                    all || fullSettlement ? 'تأكيد التصفية الكاملة' : 'تسجيل الدفعة',
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
-    if (ok != true) return;
+    if (result == null || !result.ok) return;
     try {
       final state = await ApiService.instance.settleCentralKitchenBalances(
         restaurantId: _restaurantId,
         branchId: branchId,
         all: all,
+        fullSettlement: result.full,
+        paymentAmount: result.payment,
         note: noteCtrl.text.trim(),
       );
       if (mounted) _applyState(state);
@@ -792,7 +925,7 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                 onPressed: hasOpen ? () => _settle(branchId: branch.id) : null,
                 icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
                 label: Text(
-                  hasOpen ? 'تصفية وإغلاق حساب هذا الفرع' : 'لا يوجد رصيد للتصفية',
+                  hasOpen ? 'سداد دفعة / تصفية هذا الفرع' : 'لا يوجد رصيد للتصفية',
                   textDirection: TextDirection.rtl,
                 ),
               ),
@@ -866,9 +999,27 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _arabicText(
-                        '${row.branchName} — ${row.amount.toStringAsFixed(3)} د.ك',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        row.branchName,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
+                      const SizedBox(height: 4),
+                      _arabicText(
+                        row.isPartial
+                            ? 'دفعة جزئية: ${row.paidAmount.toStringAsFixed(3)} د.ك'
+                                ' — متبقي: ${row.remainingBalance.toStringAsFixed(3)} د.ك'
+                            : 'تصفية كاملة: ${row.amount.toStringAsFixed(3)} د.ك',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      if (row.previousBalance > 0 && row.isPartial) ...[
+                        const SizedBox(height: 2),
+                        _arabicText(
+                          'كان الرصيد قبل الدفعة: ${row.previousBalance.toStringAsFixed(3)} د.ك',
+                          style: const TextStyle(
+                            color: Color(0xFF64748B),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 4),
                       _arabicText(
                         row.closedAt,

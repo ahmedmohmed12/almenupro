@@ -3375,6 +3375,8 @@ class ApiService {
     String? restaurantId,
     String? branchId,
     bool all = false,
+    bool fullSettlement = false,
+    double? paymentAmount,
     String note = '',
   }) async {
     final response = await http
@@ -3384,6 +3386,8 @@ class ApiService {
           body: jsonEncode({
             if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
             if (all) 'all': true,
+            if (fullSettlement) 'full': true,
+            if (paymentAmount != null) 'paymentAmount': paymentAmount,
             if (note.isNotEmpty) 'note': note,
           }),
         )
