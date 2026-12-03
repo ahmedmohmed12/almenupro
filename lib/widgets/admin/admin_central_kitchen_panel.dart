@@ -55,6 +55,15 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
   void _onScopeChanged() => _load();
 
   Future<void> _load() async {
+    if (AdminAuthService.instance.isSuperAdmin &&
+        !SuperAdminScopeService.instance.hasSelection) {
+      setState(() {
+        _loading = false;
+        _error = null;
+        _state = null;
+      });
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;

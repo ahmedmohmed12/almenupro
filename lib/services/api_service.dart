@@ -3255,9 +3255,8 @@ class ApiService {
   Future<CentralKitchenState> fetchCentralKitchenState({
     String? restaurantId,
   }) async {
-    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
     final response = await _get(
-      _uri('/central-kitchen', {'restaurant_id': scoped}),
+      _uri('/central-kitchen', _restaurantQuery(restaurantId: restaurantId)),
       headers: _jsonHeaders,
     );
     if (response.statusCode != 200) {
@@ -3276,7 +3275,6 @@ class ApiService {
     required String name,
     required double unitPrice,
   }) async {
-    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
     final payload = <String, dynamic>{
       if (id != null && id.isNotEmpty) 'id': id,
       'name': name,
@@ -3284,7 +3282,7 @@ class ApiService {
     };
     final response = await http
         .post(
-          _uri('/central-kitchen/products', {'restaurant_id': scoped}),
+          _uri('/central-kitchen/products', _restaurantQuery(restaurantId: restaurantId)),
           headers: _jsonHeaders,
           body: jsonEncode(payload),
         )
@@ -3296,12 +3294,11 @@ class ApiService {
     String? restaurantId,
     required String productId,
   }) async {
-    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
     final response = await http
         .delete(
           _uri(
             '/central-kitchen/products/${Uri.encodeComponent(productId)}',
-            {'restaurant_id': scoped},
+            _restaurantQuery(restaurantId: restaurantId),
           ),
           headers: _jsonHeaders,
         )
@@ -3314,14 +3311,13 @@ class ApiService {
     String? id,
     required String name,
   }) async {
-    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
     final payload = <String, dynamic>{
       if (id != null && id.isNotEmpty) 'id': id,
       'name': name,
     };
     final response = await http
         .post(
-          _uri('/central-kitchen/branches', {'restaurant_id': scoped}),
+          _uri('/central-kitchen/branches', _restaurantQuery(restaurantId: restaurantId)),
           headers: _jsonHeaders,
           body: jsonEncode(payload),
         )
@@ -3333,12 +3329,11 @@ class ApiService {
     String? restaurantId,
     required String branchId,
   }) async {
-    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
     final response = await http
         .delete(
           _uri(
             '/central-kitchen/branches/${Uri.encodeComponent(branchId)}',
-            {'restaurant_id': scoped},
+            _restaurantQuery(restaurantId: restaurantId),
           ),
           headers: _jsonHeaders,
         )
@@ -3353,10 +3348,9 @@ class ApiService {
     required List<Map<String, dynamic>> lines,
     String note = '',
   }) async {
-    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
     final response = await http
         .post(
-          _uri('/central-kitchen/dispatches', {'restaurant_id': scoped}),
+          _uri('/central-kitchen/dispatches', _restaurantQuery(restaurantId: restaurantId)),
           headers: _jsonHeaders,
           body: jsonEncode({
             'branchId': branchId,
@@ -3383,10 +3377,9 @@ class ApiService {
     bool all = false,
     String note = '',
   }) async {
-    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
     final response = await http
         .post(
-          _uri('/central-kitchen/settle', {'restaurant_id': scoped}),
+          _uri('/central-kitchen/settle', _restaurantQuery(restaurantId: restaurantId)),
           headers: _jsonHeaders,
           body: jsonEncode({
             if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
