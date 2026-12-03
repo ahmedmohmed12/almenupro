@@ -754,9 +754,59 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
     );
   }
 
+  Widget _branchSettlementCard(CentralKitchenBranch branch) {
+    final balance = branch.openBalance;
+    final hasOpen = balance > 0.0005;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _arabicText(
+              branch.name,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 6),
+            _arabicText(
+              hasOpen
+                  ? 'رصيد مفتوح حالي: ${balance.toStringAsFixed(3)} د.ك'
+                  : 'لا يوجد رصيد مفتوح — الدورة الحالية مغلقة',
+              style: TextStyle(
+                color: hasOpen ? const Color(0xFFB45309) : const Color(0xFF64748B),
+                fontSize: 13,
+                fontWeight: hasOpen ? FontWeight.w700 : FontWeight.w500,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton.icon(
+                onPressed: hasOpen ? () => _settle(branchId: branch.id) : null,
+                icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
+                label: Text(
+                  hasOpen ? 'تصفية وإغلاق حساب هذا الفرع' : 'لا يوجد رصيد للتصفية',
+                  textDirection: TextDirection.rtl,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _settlementTab() {
     final branches = _state?.branches ?? const [];
     final openTotal = _state?.openTotal ?? 0;
+    final canSettleAll = openTotal > 0.0005;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -770,29 +820,38 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: openTotal > 0 ? () => _settle(all: true) : null,
-            child: _arabicText(
-              'تصفية / إغلاق حساب جميع الفروع',
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ),
         const SizedBox(height: 16),
-        ...branches.map(
-          (branch) => _cardCopyActionRow(
-            title: branch.name,
-            subtitle: 'رصيد مفتوح: ${branch.openBalance.toStringAsFixed(3)} د.ك',
-            action: FilledButton(
-              onPressed:
-                  branch.openBalance > 0 ? () => _settle(branchId: branch.id) : null,
-              child: _arabicText('تصفية', textAlign: TextAlign.center),
+        _arabicText(
+          'أرصدة الفروع (${branches.length})',
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+        ),
+        const SizedBox(height: 10),
+        if (branches.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: _arabicText(
+                'لا توجد فروع مسجّلة. أضف الفروع من تبويب «الفروع» ثم ارجع هنا لتصفية كل فرع على حدة.',
+                style: const TextStyle(color: Color(0xFF64748B), height: 1.4),
+              ),
+            ),
+          )
+        else
+          ...branches.map(_branchSettlementCard),
+        if (branches.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              onPressed: canSettleAll ? () => _settle(all: true) : null,
+              icon: const Icon(Icons.done_all, size: 18),
+              label: const Text(
+                'تصفية جميع الفروع دفعة واحدة',
+                textDirection: TextDirection.rtl,
+              ),
             ),
           ),
-        ),
+        ],
         const SizedBox(height: 24),
         _arabicText(
           'آخر عمليات التصفية',
