@@ -50,6 +50,7 @@ class AdminSidebar extends StatefulWidget {
   static const int hrIndex = 15;
   static const int tablesIndex = 16;
   static const int inventoryIndex = 17;
+  static const int centralKitchenIndex = 18;
 
   /// Super Admin sidebar — live dashboard first, then POS and restaurants.
   static const int superAnalyticsIndex = 0;
@@ -70,6 +71,7 @@ class AdminSidebar extends StatefulWidget {
   static const int superHrIndex = 15;
   static const int superTablesIndex = 16;
   static const int superInventoryIndex = 17;
+  static const int superCentralKitchenIndex = 18;
 
   static const AdminSidebarItem whatsappBroadcastItem = AdminSidebarItem(
     icon: Icons.campaign_outlined,
@@ -94,6 +96,11 @@ class AdminSidebar extends StatefulWidget {
   static const AdminSidebarItem inventoryItem = AdminSidebarItem(
     icon: Icons.inventory_2_outlined,
     label: 'المخزون والتكلفة',
+  );
+
+  static const AdminSidebarItem centralKitchenItem = AdminSidebarItem(
+    icon: Icons.soup_kitchen_outlined,
+    label: 'المطبخ المركزي والفروع',
   );
 
   static const List<AdminSidebarItem> defaultItems = [

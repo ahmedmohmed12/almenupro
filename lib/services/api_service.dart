@@ -8,6 +8,7 @@ import '../models/customer.dart';
 import '../models/customer_checkout_profile.dart';
 import '../models/delivery_dispatch.dart';
 import '../models/delivery_zone.dart';
+import '../models/central_kitchen.dart';
 import '../models/cashier_shift_expense.dart';
 import '../models/wamd_payment.dart';
 import '../models/expense.dart';
@@ -3283,6 +3284,161 @@ class TalabatImportResult {
   static int _toInt(Object? value) {
     if (value is num) return value.toInt();
     return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  Future<CentralKitchenState> fetchCentralKitchenState({
+    String? restaurantId,
+  }) async {
+    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
+    final response = await _get(
+      _uri('/central-kitchen', {'restaurant_id': scoped}),
+      headers: _jsonHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw Exception('فشل تحميل المطبخ المركزي (${response.statusCode})');
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw Exception('استجابة غير متوقعة من المطبخ المركزي');
+    }
+    return CentralKitchenState.fromJson(Map<String, dynamic>.from(decoded));
+  }
+
+  Future<CentralKitchenState> saveCentralKitchenProduct({
+    String? restaurantId,
+    String? id,
+    required String name,
+    required double unitPrice,
+  }) async {
+    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
+    final payload = <String, dynamic>{
+      if (id != null && id.isNotEmpty) 'id': id,
+      'name': name,
+      'unitPrice': unitPrice,
+    };
+    final response = await _post(
+      _uri('/central-kitchen/products', {'restaurant_id': scoped}),
+      headers: _jsonHeaders,
+      body: jsonEncode(payload),
+    );
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<CentralKitchenState> deleteCentralKitchenProduct({
+    String? restaurantId,
+    required String productId,
+  }) async {
+    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
+    final response = await _delete(
+      _uri(
+        '/central-kitchen/products/${Uri.encodeComponent(productId)}',
+        {'restaurant_id': scoped},
+      ),
+      headers: _jsonHeaders,
+    );
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<CentralKitchenState> saveCentralKitchenBranch({
+    String? restaurantId,
+    String? id,
+    required String name,
+  }) async {
+    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
+    final payload = <String, dynamic>{
+      if (id != null && id.isNotEmpty) 'id': id,
+      'name': name,
+    };
+    final response = await _post(
+      _uri('/central-kitchen/branches', {'restaurant_id': scoped}),
+      headers: _jsonHeaders,
+      body: jsonEncode(payload),
+    );
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<CentralKitchenState> deleteCentralKitchenBranch({
+    String? restaurantId,
+    required String branchId,
+  }) async {
+    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
+    final response = await _delete(
+      _uri(
+        '/central-kitchen/branches/${Uri.encodeComponent(branchId)}',
+        {'restaurant_id': scoped},
+      ),
+      headers: _jsonHeaders,
+    );
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<({CentralKitchenState state, CentralKitchenDispatch dispatch})>
+      createCentralKitchenDispatch({
+    String? restaurantId,
+    required String branchId,
+    required List<Map<String, dynamic>> lines,
+    String note = '',
+  }) async {
+    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
+    final response = await _post(
+      _uri('/central-kitchen/dispatches', {'restaurant_id': scoped}),
+      headers: _jsonHeaders,
+      body: jsonEncode({
+        'branchId': branchId,
+        'lines': lines,
+        if (note.isNotEmpty) 'note': note,
+      }),
+    );
+    final decoded = _decodedMap(response);
+    final state = CentralKitchenState.fromJson(decoded);
+    final dispatchRaw = decoded['dispatch'];
+  final dispatch = dispatchRaw is Map
+        ? CentralKitchenDispatch.fromJson(Map<String, dynamic>.from(dispatchRaw))
+        : null;
+    if (dispatch == null) {
+      throw Exception('لم يتم إنشاء فاتورة الصرف');
+    }
+    return (state: state, dispatch: dispatch);
+  }
+
+  Future<CentralKitchenState> settleCentralKitchenBalances({
+    String? restaurantId,
+    String? branchId,
+    bool all = false,
+    String note = '',
+  }) async {
+    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
+    final response = await _post(
+      _uri('/central-kitchen/settle', {'restaurant_id': scoped}),
+      headers: _jsonHeaders,
+      body: jsonEncode({
+        if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
+        if (all) 'all': true,
+        if (note.isNotEmpty) 'note': note,
+      }),
+    );
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  CentralKitchenState _centralKitchenStateFromResponse(http.Response response) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      try {
+        final body = jsonDecode(response.body);
+        if (body is Map && body['error'] != null) {
+          throw Exception(body['error'].toString());
+        }
+      } catch (_) {}
+      throw Exception('فشل الطلب (${response.statusCode})');
+    }
+    return CentralKitchenState.fromJson(_decodedMap(response));
+  }
+
+  Map<String, dynamic> _decodedMap(http.Response response) {
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw Exception('استجابة غير متوقعة');
+    }
+    return Map<String, dynamic>.from(decoded);
   }
 }
 

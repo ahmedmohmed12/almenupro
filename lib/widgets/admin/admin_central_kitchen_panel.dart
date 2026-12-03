@@ -1,0 +1,583 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../models/central_kitchen.dart';
+import '../../services/admin_auth_service.dart';
+import '../../services/api_service.dart';
+import '../../services/pos_print_service.dart';
+import '../../services/super_admin_scope_service.dart';
+import '../../theme/app_theme.dart';
+import 'admin_breakpoints.dart';
+import 'admin_responsive_layout.dart';
+
+class AdminCentralKitchenPanel extends StatefulWidget {
+  const AdminCentralKitchenPanel({super.key});
+
+  @override
+  State<AdminCentralKitchenPanel> createState() =>
+      _AdminCentralKitchenPanelState();
+}
+
+class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+  var _loading = true;
+  String? _error;
+  CentralKitchenState? _state;
+
+  String? _dispatchBranchId;
+  final List<_DispatchDraftLine> _draftLines = [];
+  var _savingDispatch = false;
+
+  String get _restaurantId {
+    if (AdminAuthService.instance.isRestaurantAdmin) {
+      return AdminAuthService.instance.restaurantId ??
+          ApiService.defaultRestaurantId;
+    }
+    return SuperAdminScopeService.instance.effectiveRestaurantId;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: 4, vsync: this);
+    SuperAdminScopeService.instance.addListener(_onScopeChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    SuperAdminScopeService.instance.removeListener(_onScopeChanged);
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  void _onScopeChanged() => _load();
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final state = await ApiService.instance.fetchCentralKitchenState(
+        restaurantId: _restaurantId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _state = state;
+        _loading = false;
+        _dispatchBranchId ??=
+            state.branches.isNotEmpty ? state.branches.first.id : null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  void _applyState(CentralKitchenState state) {
+    setState(() => _state = state);
+  }
+
+  Future<void> _editProduct([CentralKitchenProduct? product]) async {
+    final nameCtrl = TextEditingController(text: product?.name ?? '');
+    final priceCtrl = TextEditingController(
+      text: product != null ? product.unitPrice.toStringAsFixed(3) : '',
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(product == null ? 'منتج جديد' : 'تعديل المنتج'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: const InputDecoration(labelText: 'اسم المنتج'),
+            ),
+            TextField(
+              controller: priceCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'السعر (د.ك)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final price = double.tryParse(priceCtrl.text.replaceAll(',', '.'));
+    if (price == null || price <= 0) return;
+    final state = await ApiService.instance.saveCentralKitchenProduct(
+      restaurantId: _restaurantId,
+      id: product?.id,
+      name: nameCtrl.text.trim(),
+      unitPrice: price,
+    );
+    if (mounted) _applyState(state);
+  }
+
+  Future<void> _deleteProduct(CentralKitchenProduct product) async {
+    final state = await ApiService.instance.deleteCentralKitchenProduct(
+      restaurantId: _restaurantId,
+      productId: product.id,
+    );
+    if (mounted) _applyState(state);
+  }
+
+  Future<void> _editBranch([CentralKitchenBranch? branch]) async {
+    final nameCtrl = TextEditingController(text: branch?.name ?? '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(branch == null ? 'فرع جديد' : 'تعديل الفرع'),
+        content: TextField(
+          controller: nameCtrl,
+          decoration: const InputDecoration(labelText: 'اسم الفرع'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final state = await ApiService.instance.saveCentralKitchenBranch(
+      restaurantId: _restaurantId,
+      id: branch?.id,
+      name: nameCtrl.text.trim(),
+    );
+    if (mounted) _applyState(state);
+  }
+
+  Future<void> _deleteBranch(CentralKitchenBranch branch) async {
+    try {
+      final state = await ApiService.instance.deleteCentralKitchenBranch(
+        restaurantId: _restaurantId,
+        branchId: branch.id,
+      );
+      if (mounted) _applyState(state);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
+  void _addDraftLine() {
+    final products = _state?.products ?? const [];
+    if (products.isEmpty) return;
+    setState(() {
+      _draftLines.add(_DispatchDraftLine(productId: products.first.id, qty: 1));
+    });
+  }
+
+  double get _draftTotal {
+    var sum = 0.0;
+    for (final line in _draftLines) {
+      CentralKitchenProduct? product;
+      for (final candidate in _state?.products ?? const <CentralKitchenProduct>[]) {
+        if (candidate.id == line.productId) {
+          product = candidate;
+          break;
+        }
+      }
+      if (product == null) continue;
+      final price = line.unitPrice ?? product.unitPrice;
+      sum += price * line.qty;
+    }
+    return sum;
+  }
+
+  Future<void> _saveDispatch() async {
+    if (_dispatchBranchId == null || _draftLines.isEmpty) return;
+    setState(() => _savingDispatch = true);
+    try {
+      final lines = _draftLines.map((line) {
+        final product = _state!.products.firstWhere((p) => p.id == line.productId);
+        return {
+          'productId': line.productId,
+          'quantity': line.qty,
+          'unitPrice': line.unitPrice ?? product.unitPrice,
+        };
+      }).toList();
+      final result = await ApiService.instance.createCentralKitchenDispatch(
+        restaurantId: _restaurantId,
+        branchId: _dispatchBranchId!,
+        lines: lines,
+      );
+      if (!mounted) return;
+      _applyState(result.state);
+      setState(() {
+        _draftLines.clear();
+        _savingDispatch = false;
+      });
+      await _printDispatch(result.dispatch);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تم حفظ فاتورة ${result.dispatch.invoiceNo}')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _savingDispatch = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
+  Future<void> _printDispatch(CentralKitchenDispatch dispatch) async {
+    final rows = dispatch.lines
+        .map(
+          (line) =>
+              '<tr><td>${line.productName}</td><td>${line.quantity}</td><td>${line.unitPrice.toStringAsFixed(3)}</td><td>${line.lineTotal.toStringAsFixed(3)}</td></tr>',
+        )
+        .join();
+    final html = '''
+<div dir="rtl" style="font-family:Tahoma,sans-serif;width:280px;padding:8px;">
+  <h3 style="margin:0 0 8px;text-align:center;">فاتورة صرف — المطبخ المركزي</h3>
+  <div>رقم: ${dispatch.invoiceNo}</div>
+  <div>الفرع: ${dispatch.branchName}</div>
+  <div>التاريخ: ${dispatch.createdAt}</div>
+  <table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:12px;">
+    <tr style="border-bottom:1px solid #000"><th>الصنف</th><th>كم</th><th>سعر</th><th>إجمالي</th></tr>
+    $rows
+  </table>
+  <div style="margin-top:10px;font-weight:bold;">الإجمالي: ${dispatch.total.toStringAsFixed(3)} د.ك</div>
+</div>''';
+    await printPosReceiptHtml(html, zeroClick: true);
+  }
+
+  Future<void> _settle({String? branchId, bool all = false}) async {
+    final noteCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(all ? 'تصفية جميع الفروع' : 'تصفية رصيد الفرع'),
+        content: TextField(
+          controller: noteCtrl,
+          decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد التصفية')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final state = await ApiService.instance.settleCentralKitchenBalances(
+        restaurantId: _restaurantId,
+        branchId: branchId,
+        all: all,
+        note: noteCtrl.text.trim(),
+      );
+      if (mounted) _applyState(state);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (AdminAuthService.instance.isSuperAdmin &&
+        !SuperAdminScopeService.instance.hasSelection) {
+      return const Center(child: Text('اختر مطعماً من القائمة أعلاه أولاً'));
+    }
+    return AdminResponsivePage(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AdminSectionHeader(
+            icon: Icons.soup_kitchen_outlined,
+            title: 'المطبخ المركزي وتوزيع الفروع',
+            subtitle: 'صرف مباشر على رصيد الفرع بدون تأكيد استلام',
+            actions: [
+              IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                    ? Center(child: Text(_error!))
+                    : Column(
+                        children: [
+                          Material(
+                            color: Colors.white,
+                            child: TabBar(
+                              controller: _tabs,
+                              labelColor: AppTheme.brandMaroon,
+                              isScrollable: true,
+                              tabs: const [
+                                Tab(text: 'المنتجات والأسعار'),
+                                Tab(text: 'الفروع'),
+                                Tab(text: 'فاتورة صرف'),
+                                Tab(text: 'التصفية والأرصدة'),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: TabBarView(
+                              controller: _tabs,
+                              children: [
+                                _productsTab(),
+                                _branchesTab(),
+                                _dispatchTab(),
+                                _settlementTab(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _productsTab() {
+    final products = _state?.products ?? const [];
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilledButton.icon(
+            onPressed: () => _editProduct(),
+            icon: const Icon(Icons.add),
+            label: const Text('منتج جديد'),
+          ),
+        ),
+        const SizedBox(height: 12),
+        ...products.map(
+          (product) => Card(
+            child: ListTile(
+              title: Text(product.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text('${product.unitPrice.toStringAsFixed(3)} د.ك'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    onPressed: () => _editProduct(product),
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+                  IconButton(
+                    onPressed: () => _deleteProduct(product),
+                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _branchesTab() {
+    final branches = _state?.branches ?? const [];
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilledButton.icon(
+            onPressed: () => _editBranch(),
+            icon: const Icon(Icons.add),
+            label: const Text('فرع جديد'),
+          ),
+        ),
+        const SizedBox(height: 12),
+        ...branches.map(
+          (branch) => Card(
+            child: ListTile(
+              title: Text(branch.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(
+                'رصيد مفتوح: ${branch.openBalance.toStringAsFixed(3)} د.ك',
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    onPressed: () => _editBranch(branch),
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+                  IconButton(
+                    onPressed: () => _deleteBranch(branch),
+                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _dispatchTab() {
+    final products = _state?.products ?? const [];
+    final branches = _state?.branches ?? const [];
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        DropdownButtonFormField<String>(
+          value: _dispatchBranchId,
+          decoration: const InputDecoration(labelText: 'الفرع المستهدف'),
+          items: branches
+              .map((b) => DropdownMenuItem(value: b.id, child: Text(b.name)))
+              .toList(),
+          onChanged: (value) => setState(() => _dispatchBranchId = value),
+        ),
+        const SizedBox(height: 12),
+        ..._draftLines.asMap().entries.map((entry) {
+          final index = entry.key;
+          final line = entry.value;
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: DropdownButtonFormField<String>(
+                      value: line.productId,
+                      items: products
+                          .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name)))
+                          .toList(),
+                      onChanged: (id) {
+                        if (id == null) return;
+                        setState(() => line.productId = id);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextFormField(
+                      initialValue: '${line.qty}',
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(labelText: 'كمية'),
+                      onChanged: (v) =>
+                          setState(() => line.qty = int.tryParse(v) ?? 1),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => setState(() => _draftLines.removeAt(index)),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+        OutlinedButton.icon(
+          onPressed: products.isEmpty ? null : _addDraftLine,
+          icon: const Icon(Icons.add),
+          label: const Text('إضافة صنف'),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'إجمالي الفاتورة: ${_draftTotal.toStringAsFixed(3)} د.ك',
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _savingDispatch || _draftLines.isEmpty
+              ? null
+              : _saveDispatch,
+          icon: _savingDispatch
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.print),
+          label: const Text('حفظ وطباعة فاتورة الصرف'),
+        ),
+      ],
+    );
+  }
+
+  Widget _settlementTab() {
+    final branches = _state?.branches ?? const [];
+    final openTotal = _state?.openTotal ?? 0;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          color: const Color(0xFFFFF7ED),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              'إجمالي الأرصدة المفتوحة (كل الفروع): ${openTotal.toStringAsFixed(3)} د.ك',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          onPressed: openTotal > 0 ? () => _settle(all: true) : null,
+          child: const Text('تصفية / إغلاق حساب جميع الفروع'),
+        ),
+        const SizedBox(height: 16),
+        ...branches.map(
+          (branch) => Card(
+            child: ListTile(
+              title: Text(branch.name),
+              subtitle: Text('رصيد مفتوح: ${branch.openBalance.toStringAsFixed(3)} د.ك'),
+              trailing: FilledButton(
+                onPressed:
+                    branch.openBalance > 0 ? () => _settle(branchId: branch.id) : null,
+                child: const Text('تصفية'),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        const Text('آخر عمليات التصفية', style: TextStyle(fontWeight: FontWeight.w800)),
+        ...(_state?.settlements.take(20).map(
+              (row) => ListTile(
+                dense: true,
+                title: Text('${row.branchName} — ${row.amount.toStringAsFixed(3)} د.ك'),
+                subtitle: Text(row.closedAt),
+              ),
+            ) ??
+            []),
+      ],
+    );
+  }
+}
+
+class _DispatchDraftLine {
+  _DispatchDraftLine({required this.productId, required this.qty});
+
+  String productId;
+  int qty;
+  double? unitPrice;
+}

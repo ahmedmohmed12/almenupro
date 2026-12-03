@@ -75,6 +75,7 @@ import '../widgets/admin/inventory/admin_menu_item_recipe_editor.dart';
 import '../widgets/admin/admin_sound_settings_card.dart';
 import '../widgets/admin/admin_top_header.dart';
 import '../widgets/admin/admin_smart_upsell_panel.dart';
+import '../widgets/admin/admin_central_kitchen_panel.dart';
 import '../widgets/admin/admin_working_hours_card.dart';
 import '../widgets/app_error_boundary.dart';
 import 'auth/manager_login_screen.dart';
@@ -133,6 +134,8 @@ class _AdminDashboardState extends State<AdminDashboard>
         if (SuperAdminScopeService.instance.hasSelection &&
             _inventoryManagementEnabled)
           AdminSidebar.inventoryItem,
+        if (SuperAdminScopeService.instance.hasSelection)
+          AdminSidebar.centralKitchenItem,
       ];
     }
     return [
@@ -142,6 +145,7 @@ class _AdminDashboardState extends State<AdminDashboard>
       AdminSidebar.hrItem,
       if (_tableManagementEnabled) AdminSidebar.tablesItem,
       if (_inventoryManagementEnabled) AdminSidebar.inventoryItem,
+      AdminSidebar.centralKitchenItem,
     ];
   }
 
@@ -1961,6 +1965,8 @@ class _AdminDashboardState extends State<AdminDashboard>
           return const AdminTablesPanel();
         case AdminSidebar.superInventoryIndex:
           return const InventoryModulePage();
+        case AdminSidebar.superCentralKitchenIndex:
+          return const AdminCentralKitchenPanel();
         default:
           return _buildAnalyticsTab();
       }
@@ -2022,6 +2028,8 @@ class _AdminDashboardState extends State<AdminDashboard>
         return const AdminTablesPanel();
       case AdminSidebar.inventoryIndex:
         return const InventoryModulePage();
+      case AdminSidebar.centralKitchenIndex:
+        return const AdminCentralKitchenPanel();
       case AdminSidebar.posIndex:
         return _buildPosTab();
       default:

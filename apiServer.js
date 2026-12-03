@@ -107,6 +107,7 @@ const { applyGuestOrderToTable } = require('./lib/diningTables');
 const { handleReviewRoutes } = require('./lib/reviewRoutes');
 const { handleOrderRatingRoutes, createRatingToken } = require('./lib/orderRating');
 const { handleExpenseRoutes } = require('./lib/expenseRoutes');
+const { handleCentralKitchenRoutes } = require('./lib/centralKitchenRoutes');
 const { handleCashierShiftExpenseRoutes } = require('./lib/cashierShiftExpenseRoutes');
 const { handleWamdPaymentRoutes } = require('./lib/wamdPaymentRoutes');
 const { upsertWamdPaymentForOrder } = require('./lib/wamdPaymentService');
@@ -973,6 +974,26 @@ async function routeRequest(req, res, url, pathname) {
     writeExpenses: (value) => dataStore.writeExpenses(value),
     rejectCashier: (auth, res, message) => {
       if (isCashier(auth) || isKitchen(auth)) {
+        sendJson(res, 403, { error: message, code: 'STATION_FORBIDDEN' });
+        return true;
+      }
+      return false;
+    },
+  })) {
+    return true;
+  }
+
+  if (await handleCentralKitchenRoutes(req, res, url, {
+    readBody,
+    sendJson,
+    authError,
+    requireAuth,
+    assertRestaurantAccess,
+    resolveScopedRestaurantId,
+    readCentralKitchen: () => extraStore.centralKitchen.read(),
+    writeCentralKitchen: (value) => extraStore.centralKitchen.write(value),
+    rejectCashier: (auth, res, message) => {
+      if (isCashier(auth) || isKitchen(auth) || isDriver(auth)) {
         sendJson(res, 403, { error: message, code: 'STATION_FORBIDDEN' });
         return true;
       }
