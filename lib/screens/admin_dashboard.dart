@@ -1893,6 +1893,26 @@ class _AdminDashboardState extends State<AdminDashboard>
     );
   }
 
+  /// Optional sidebar append items shift index — route by item identity, not fixed index.
+  Widget? _panelForSelectedSidebarItem() {
+    final items = _sidebarItems;
+    if (_selectedIndex < 0 || _selectedIndex >= items.length) return null;
+    final item = items[_selectedIndex];
+    if (identical(item, AdminSidebar.centralKitchenItem)) {
+      return const AdminCentralKitchenPanel();
+    }
+    if (identical(item, AdminSidebar.inventoryItem)) {
+      return const InventoryModulePage();
+    }
+    if (identical(item, AdminSidebar.tablesItem)) {
+      if (_inventoryManagementEnabled && !_tableManagementEnabled) {
+        return const InventoryModulePage();
+      }
+      return const AdminTablesPanel();
+    }
+    return null;
+  }
+
   Widget _buildActiveTab() {
     if (_isDriverSession) {
       return DriverStationScreen(onLogout: _confirmLogout);
@@ -1903,6 +1923,8 @@ class _AdminDashboardState extends State<AdminDashboard>
     if (_isCashierSession) {
       return _buildPosTab();
     }
+    final appendedPanel = _panelForSelectedSidebarItem();
+    if (appendedPanel != null) return appendedPanel;
     if (_isSuperAdmin) {
       switch (_selectedIndex) {
         case AdminSidebar.superPosIndex:
