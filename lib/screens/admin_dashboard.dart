@@ -132,7 +132,9 @@ class _AdminDashboardState extends State<AdminDashboard>
             _tableManagementEnabled)
           AdminSidebar.tablesItem,
         if (SuperAdminScopeService.instance.hasSelection &&
-            _inventoryManagementEnabled)
+            _tableManagementEnabled)
+          AdminSidebar.tablesItem,
+        if (SuperAdminScopeService.instance.hasSelection)
           AdminSidebar.inventoryItem,
         if (SuperAdminScopeService.instance.hasSelection)
           AdminSidebar.centralKitchenItem,
@@ -144,7 +146,7 @@ class _AdminDashboardState extends State<AdminDashboard>
       AdminSidebar.reservationsItem,
       AdminSidebar.hrItem,
       if (_tableManagementEnabled) AdminSidebar.tablesItem,
-      if (_inventoryManagementEnabled) AdminSidebar.inventoryItem,
+      AdminSidebar.inventoryItem,
       AdminSidebar.centralKitchenItem,
     ];
   }
