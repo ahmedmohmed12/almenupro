@@ -255,25 +255,144 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
     }
   }
 
+  String get _dispatchInvoiceAccountName {
+    if (AdminAuthService.instance.isSuperAdmin) {
+      return SuperAdminScopeService.instance.selectedRestaurantName?.trim() ??
+          AdminAuthService.instance.restaurantName?.trim() ??
+          'الحساب النشط';
+    }
+    return AdminAuthService.instance.restaurantName?.trim() ?? 'الحساب النشط';
+  }
+
+  String _formatDispatchDate(String raw) {
+    final parsed = DateTime.tryParse(raw.trim());
+    if (parsed == null) return raw;
+    final local = parsed.toLocal();
+    final y = local.year;
+    final mo = local.month.toString().padLeft(2, '0');
+    final d = local.day.toString().padLeft(2, '0');
+    final h = local.hour.toString().padLeft(2, '0');
+    final m = local.minute.toString().padLeft(2, '0');
+    return '$y/$mo/$d — $h:$m';
+  }
+
   Future<void> _printDispatch(CentralKitchenDispatch dispatch) async {
+    final accountName = _dispatchInvoiceAccountName;
+    final dateLabel = _formatDispatchDate(dispatch.createdAt);
     final rows = dispatch.lines
         .map(
           (line) =>
-              '<tr><td>${line.productName}</td><td>${line.quantity}</td><td>${line.unitPrice.toStringAsFixed(3)}</td><td>${line.lineTotal.toStringAsFixed(3)}</td></tr>',
+              '<tr>'
+              '<td>${line.productName}</td>'
+              '<td class="num">${line.quantity}</td>'
+              '<td class="num">${line.unitPrice.toStringAsFixed(3)}</td>'
+              '<td class="num">${line.lineTotal.toStringAsFixed(3)}</td>'
+              '</tr>',
         )
         .join();
+    final total = dispatch.total.toStringAsFixed(3);
     final html = '''
-<div dir="rtl" style="font-family:Tahoma,sans-serif;width:280px;padding:8px;">
-  <h3 style="margin:0 0 8px;text-align:center;">فاتورة صرف — المطبخ المركزي</h3>
-  <div>رقم: ${dispatch.invoiceNo}</div>
-  <div>الفرع: ${dispatch.branchName}</div>
-  <div>التاريخ: ${dispatch.createdAt}</div>
-  <table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:12px;">
-    <tr style="border-bottom:1px solid #000"><th>الصنف</th><th>كم</th><th>سعر</th><th>إجمالي</th></tr>
-    $rows
-  </table>
-  <div style="margin-top:10px;font-weight:bold;">الإجمالي: ${dispatch.total.toStringAsFixed(3)} د.ك</div>
-</div>''';
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>فاتورة صرف</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 8px;
+      color: #111;
+      font-family: Tahoma, Arial, sans-serif;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .receipt { width: 80mm; max-width: 100%; margin: 0 auto; }
+    .title {
+      margin: 0 0 6px;
+      text-align: center;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+    .company {
+      margin: 0 0 12px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .meta { margin-bottom: 10px; }
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 3px 0;
+    }
+  .meta-label { color: #444; font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+    th, td {
+      padding: 5px 3px;
+      text-align: right;
+      vertical-align: top;
+      border-bottom: 1px solid #ddd;
+    }
+    th {
+      font-size: 11px;
+      font-weight: 800;
+      border-bottom: 2px solid #000;
+    }
+    td.num { text-align: center; white-space: nowrap; }
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+      padding-top: 8px;
+      border-top: 2px solid #000;
+      font-size: 14px;
+      font-weight: 800;
+    }
+    @media print {
+      html, body {
+        width: 80mm !important;
+        max-width: 80mm !important;
+        margin: 0 !important;
+        padding: 3mm 4mm !important;
+        background: #fff !important;
+      }
+      @page { size: 80mm auto; margin: 2mm; }
+    }
+  </style>
+</head>
+<body>
+  <div class="receipt">
+    <h1 class="title">فاتورة صرف</h1>
+    <div class="company">$accountName</div>
+    <div class="meta">
+      <div class="meta-row"><span class="meta-label">رقم الفاتورة</span><span>${dispatch.invoiceNo}</span></div>
+      <div class="meta-row"><span class="meta-label">الفرع المستلم</span><span>${dispatch.branchName}</span></div>
+      <div class="meta-row"><span class="meta-label">التاريخ</span><span>$dateLabel</span></div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>الصنف</th>
+          <th>الكمية</th>
+          <th>السعر</th>
+          <th>الإجمالي</th>
+        </tr>
+      </thead>
+      <tbody>
+        $rows
+      </tbody>
+    </table>
+    <div class="total-row">
+      <span>الإجمالي</span>
+      <span>$total د.ك</span>
+    </div>
+  </div>
+</body>
+</html>''';
     await printPosReceiptHtml(html, zeroClick: true);
   }
 
