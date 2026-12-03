@@ -122,6 +122,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
   final _floorController = TextEditingController();
   final _externalOrderIdController = TextEditingController();
   final _platformDeliveryFeeController = TextEditingController();
+  final _localDeliveryFeeController = TextEditingController();
   final _scheduledPrepController = TextEditingController(text: '20');
   final _scheduledRouteController = TextEditingController(text: '15');
   final _scheduledBufferController = TextEditingController(text: '0');
@@ -155,6 +156,8 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
   final _splitKnetController = TextEditingController();
   String? _selectedGovernorate;
   DeliveryZone? _selectedZone;
+  /// Local delivery fee confirmed from the delivery dialog (per current order).
+  double? _orderDeliveryFeeOverride;
   List<DeliveryZone> _zones = const [];
   List<Kitchen> _kitchens = const [];
   var _kitchenManagementEnabled = false;
@@ -220,6 +223,10 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       return fee > 0 ? fee : 0;
     }
     if (_isPickup) return 0;
+    if (_orderDeliveryFeeOverride != null) {
+      final fee = _orderDeliveryFeeOverride!;
+      return fee >= 0 ? fee : 0;
+    }
     return _selectedZone?.deliveryFee ?? 0;
   }
 
@@ -406,6 +413,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     _floorController.dispose();
     _externalOrderIdController.dispose();
     _platformDeliveryFeeController.dispose();
+    _localDeliveryFeeController.dispose();
     _scheduledPrepController.dispose();
     _scheduledRouteController.dispose();
     _scheduledBufferController.dispose();
@@ -1353,6 +1361,8 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       ),
     );
     _platformDeliveryFeeController.clear();
+    _localDeliveryFeeController.clear();
+    _orderDeliveryFeeOverride = null;
     if (_platformSelection.isExternal && _platformSelection.deliveryFee != 0) {
       _platformSelection = PosPlatformSelection(
         platform: _platformSelection.platform,
@@ -2690,6 +2700,8 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
             externalOrderId: _platformSelection.externalOrderId,
           );
           _platformDeliveryFeeController.clear();
+          _localDeliveryFeeController.clear();
+          _orderDeliveryFeeOverride = null;
           break;
         case 'delivery':
           _isPickup = false;
@@ -3031,7 +3043,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
             'اضغط لإدخال المحافظة والمنطقة والعنوان',
             'Tap to enter governorate, area, and address',
           )
-        : '${zone.areaName} (${zone.deliveryFee.toStringAsFixed(3)} ${s.currency})';
+        : '${zone.areaName} (${_deliveryFee.toStringAsFixed(3)} ${s.currency})';
     return Material(
       color: const Color(0xFFE0F2FE),
       borderRadius: BorderRadius.circular(12),
@@ -3088,9 +3100,31 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     );
   }
 
+  void _seedLocalDeliveryFeeField() {
+    final amount =
+        _orderDeliveryFeeOverride ?? _selectedZone?.deliveryFee ?? 0;
+    _localDeliveryFeeController.text = amount.toStringAsFixed(3);
+  }
+
+  double _parseLocalDeliveryFeeInput() {
+    final raw = _localDeliveryFeeController.text.trim().replaceAll(',', '.');
+    final parsed = double.tryParse(raw);
+    if (parsed != null && parsed >= 0) {
+      return double.parse(parsed.toStringAsFixed(3));
+    }
+    return _selectedZone?.deliveryFee ?? 0;
+  }
+
+  void _commitLocalDeliveryFeeFromDialog() {
+    if (_isDineIn || _isPickup || _platformSelection.isExternal) return;
+    _orderDeliveryFeeOverride = _parseLocalDeliveryFeeInput();
+    _refreshPosChrome();
+  }
+
   Future<void> _openDeliveryAddressDialog() async {
     final s = AppStrings.read(context);
     if (!mounted) return;
+    _seedLocalDeliveryFeeField();
     await showDialog<void>(
       context: context,
       builder: (dialogContext) {
@@ -3161,6 +3195,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                               );
                               return;
                             }
+                            _commitLocalDeliveryFeeFromDialog();
                             Navigator.pop(dialogContext);
                           },
                           child: Text(
@@ -3360,7 +3395,24 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
           onChanged: (value) => refresh(() {
             _selectedZone = value;
             _applyKitchenSuggestion(value);
+            _localDeliveryFeeController.text =
+                (value?.deliveryFee ?? 0).toStringAsFixed(3);
           }),
+        ),
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: _localDeliveryFeeController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: s.tr('رسوم التوصيل (د.ك)', 'Delivery fee (KWD)'),
+            isDense: true,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            helperText: s.tr(
+              'تُعبّأ من سعر المنطقة — يمكن تعديلها لهذا الطلب',
+              'Filled from the area rate — editable for this order',
+            ),
+          ),
+          onChanged: (_) => onDialogUpdate?.call(),
         ),
         if (!_isPickup &&
             _kitchenManagementEnabled &&
