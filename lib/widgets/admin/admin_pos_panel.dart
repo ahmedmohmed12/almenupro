@@ -459,6 +459,22 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     _bumpCart();
   }
 
+  /// Replace cart line items with latest catalog rows (includes platformPrices).
+  void _refreshCartMenuItemsFromCatalog() {
+    if (_cart.isEmpty || _allItems.isEmpty) return;
+    final byId = {for (final row in _allItems) row.id: row};
+    var changed = false;
+    for (var i = 0; i < _cart.length; i++) {
+      final line = _cart[i];
+      final fresh = byId[line.menuItem.id];
+      if (fresh != null && fresh != line.menuItem) {
+        _cart[i] = line.copyWith(menuItem: fresh);
+        changed = true;
+      }
+    }
+    if (changed) _repriceCartForCurrentChannel();
+  }
+
   void _onSalesChannelChanged() {
     _repriceCartForCurrentChannel();
     if (mounted) setState(_syncPaymentMethodFromMode);
@@ -537,7 +553,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
 
       final first = await ApiService.instance.fetchItemsPage(
         restaurantId: _restaurantId,
-        lite: true,
+        lite: false,
         limit: _menuPageSize,
       );
       _allItems = first.items.where((item) => item.isAvailable).toList();
@@ -545,6 +561,8 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         PosSyncService.instance.cacheCatalog(_restaurantId, first.items),
       );
       await _hydrateCartIfNeeded();
+      _refreshCartMenuItemsFromCatalog();
+      _repriceCartForCurrentChannel();
       if (!mounted) return;
       setState(() {
         _menuLoading = false;
@@ -628,7 +646,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     while (offset < total) {
       final page = await ApiService.instance.fetchItemsPage(
         restaurantId: _restaurantId,
-        lite: true,
+        lite: false,
         limit: _menuPageSize,
         offset: offset,
       );
@@ -647,6 +665,10 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       setState(() => _allItems = merged);
     }
     unawaited(PosSyncService.instance.cacheCatalog(_restaurantId, merged));
+    if (mounted) {
+      _refreshCartMenuItemsFromCatalog();
+      _repriceCartForCurrentChannel();
+    }
   }
 
   Future<void> _loadPosExtras() async {

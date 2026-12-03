@@ -52,11 +52,13 @@ class ProductSalePrice extends StatelessWidget {
     required this.item,
     this.compact = false,
     this.currency = 'د.ك',
+    this.salePrice,
   });
 
   final MenuItem item;
   final bool compact;
   final String currency;
+  final double? salePrice;
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +81,7 @@ class ProductSalePrice extends StatelessWidget {
         const SizedBox(width: 6),
         Flexible(
           child: Text(
-            '${item.finalPrice.toStringAsFixed(3)} $currency',
+            '${(salePrice ?? item.finalPrice).toStringAsFixed(3)} $currency',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

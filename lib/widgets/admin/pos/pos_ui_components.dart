@@ -112,7 +112,9 @@ class PosMenuItemCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (item.hasDiscount)
+                        if (item.hasDiscount &&
+                            displayUnitPrice == null &&
+                            (_unitPrice - item.finalPrice).abs() < 0.0005)
                           ProductSalePrice(item: item, compact: true)
                         else
                           Text(

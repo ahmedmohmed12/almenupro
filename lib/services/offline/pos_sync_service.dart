@@ -404,7 +404,7 @@ class PosSyncService extends ChangeNotifier {
           ApiService.defaultRestaurantId;
       final page = await ApiService.instance.fetchItemsPage(
         restaurantId: restaurantId,
-        lite: true,
+        lite: false,
         limit: 250,
       );
       await cacheCatalog(restaurantId, page.items);
