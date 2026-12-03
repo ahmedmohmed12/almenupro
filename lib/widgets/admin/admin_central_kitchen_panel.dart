@@ -310,13 +310,118 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
     }
   }
 
+  Widget _arabicText(
+    String text, {
+    TextStyle? style,
+    TextAlign textAlign = TextAlign.start,
+    int? maxLines,
+  }) {
+    return Text(
+      text,
+      textDirection: TextDirection.rtl,
+      textAlign: textAlign,
+      softWrap: true,
+      overflow: TextOverflow.clip,
+      maxLines: maxLines,
+      style: style,
+    );
+  }
+
+  Widget _cardCopyActionRow({
+    required String title,
+    String? subtitle,
+    required Widget action,
+  }) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final stackActions = constraints.maxWidth < 460;
+            final copy = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _arabicText(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                    height: 1.35,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 4),
+                  _arabicText(
+                    subtitle,
+                    style: const TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 13,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ],
+            );
+            if (stackActions) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  copy,
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: action,
+                  ),
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: copy),
+                const SizedBox(width: 12),
+                action,
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Tab _rtlTab(String label) {
+    return Tab(
+      height: 44,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: _arabicText(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (AdminAuthService.instance.isSuperAdmin &&
         !SuperAdminScopeService.instance.hasSelection) {
-      return const Center(child: Text('اختر مطعماً من القائمة أعلاه أولاً'));
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: const Center(
+          child: Text(
+            'اختر مطعماً من القائمة أعلاه أولاً',
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
     }
-    return AdminResponsivePage(
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: AdminResponsivePage(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -341,12 +446,14 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                             child: TabBar(
                               controller: _tabs,
                               labelColor: AppTheme.brandMaroon,
+                              unselectedLabelColor: const Color(0xFF64748B),
                               isScrollable: true,
-                              tabs: const [
-                                Tab(text: 'المنتجات والأسعار'),
-                                Tab(text: 'الفروع'),
-                                Tab(text: 'فاتورة صرف'),
-                                Tab(text: 'التصفية والأرصدة'),
+                              tabAlignment: TabAlignment.start,
+                              tabs: [
+                                _rtlTab('المنتجات والأسعار'),
+                                _rtlTab('الفروع'),
+                                _rtlTab('فاتورة صرف'),
+                                _rtlTab('التصفية والأرصدة'),
                               ],
                             ),
                           ),
@@ -366,6 +473,7 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -384,23 +492,21 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
         ),
         const SizedBox(height: 12),
         ...products.map(
-          (product) => Card(
-            child: ListTile(
-              title: Text(product.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('${product.unitPrice.toStringAsFixed(3)} د.ك'),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    onPressed: () => _editProduct(product),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                  IconButton(
-                    onPressed: () => _deleteProduct(product),
-                    icon: const Icon(Icons.delete_outline, color: Colors.red),
-                  ),
-                ],
-              ),
+          (product) => _cardCopyActionRow(
+            title: product.name,
+            subtitle: '${product.unitPrice.toStringAsFixed(3)} د.ك',
+            action: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  onPressed: () => _editProduct(product),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                IconButton(
+                  onPressed: () => _deleteProduct(product),
+                  icon: const Icon(Icons.delete_outline, color: Colors.red),
+                ),
+              ],
             ),
           ),
         ),
@@ -423,25 +529,21 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
         ),
         const SizedBox(height: 12),
         ...branches.map(
-          (branch) => Card(
-            child: ListTile(
-              title: Text(branch.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(
-                'رصيد مفتوح: ${branch.openBalance.toStringAsFixed(3)} د.ك',
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    onPressed: () => _editBranch(branch),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                  IconButton(
-                    onPressed: () => _deleteBranch(branch),
-                    icon: const Icon(Icons.delete_outline, color: Colors.red),
-                  ),
-                ],
-              ),
+          (branch) => _cardCopyActionRow(
+            title: branch.name,
+            subtitle: 'رصيد مفتوح: ${branch.openBalance.toStringAsFixed(3)} د.ك',
+            action: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  onPressed: () => _editBranch(branch),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                IconButton(
+                  onPressed: () => _deleteBranch(branch),
+                  icon: const Icon(Icons.delete_outline, color: Colors.red),
+                ),
+              ],
             ),
           ),
         ),
@@ -543,38 +645,63 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
           color: const Color(0xFFFFF7ED),
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Text(
+            child: _arabicText(
               'إجمالي الأرصدة المفتوحة (كل الفروع): ${openTotal.toStringAsFixed(3)} د.ك',
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
             ),
           ),
         ),
         const SizedBox(height: 12),
-        FilledButton(
-          onPressed: openTotal > 0 ? () => _settle(all: true) : null,
-          child: const Text('تصفية / إغلاق حساب جميع الفروع'),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: openTotal > 0 ? () => _settle(all: true) : null,
+            child: _arabicText(
+              'تصفية / إغلاق حساب جميع الفروع',
+              textAlign: TextAlign.center,
+            ),
+          ),
         ),
         const SizedBox(height: 16),
         ...branches.map(
-          (branch) => Card(
-            child: ListTile(
-              title: Text(branch.name),
-              subtitle: Text('رصيد مفتوح: ${branch.openBalance.toStringAsFixed(3)} د.ك'),
-              trailing: FilledButton(
-                onPressed:
-                    branch.openBalance > 0 ? () => _settle(branchId: branch.id) : null,
-                child: const Text('تصفية'),
-              ),
+          (branch) => _cardCopyActionRow(
+            title: branch.name,
+            subtitle: 'رصيد مفتوح: ${branch.openBalance.toStringAsFixed(3)} د.ك',
+            action: FilledButton(
+              onPressed:
+                  branch.openBalance > 0 ? () => _settle(branchId: branch.id) : null,
+              child: _arabicText('تصفية', textAlign: TextAlign.center),
             ),
           ),
         ),
         const SizedBox(height: 24),
-        const Text('آخر عمليات التصفية', style: TextStyle(fontWeight: FontWeight.w800)),
+        _arabicText(
+          'آخر عمليات التصفية',
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+        ),
+        const SizedBox(height: 8),
         ...(_state?.settlements.take(20).map(
-              (row) => ListTile(
-                dense: true,
-                title: Text('${row.branchName} — ${row.amount.toStringAsFixed(3)} د.ك'),
-                subtitle: Text(row.closedAt),
+              (row) => Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _arabicText(
+                        '${row.branchName} — ${row.amount.toStringAsFixed(3)} د.ك',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 4),
+                      _arabicText(
+                        row.closedAt,
+                        style: const TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ) ??
             []),
