@@ -48,3 +48,21 @@ test('partial settlement reduces open balance and leaves remainder', () => {
   assert.equal(bucket.branches[0].openBalance, 30);
   assert.equal(buildStateResponse(bucket).openTotal, 30);
 });
+
+test('partial settlement across all branches allocates by open share', () => {
+  const bucket = findRestaurantBucket([], 'rest_partial_all');
+  upsertProduct(bucket, { name: 'عجين', unitPrice: 10 });
+  upsertBranch(bucket, { name: 'فرع أ' });
+  upsertBranch(bucket, { name: 'فرع ب' });
+  const productId = bucket.products[0].id;
+  const a = bucket.branches[0].id;
+  const b = bucket.branches[1].id;
+  createDispatch(bucket, { branchId: a, lines: [{ productId, quantity: 3 }] });
+  createDispatch(bucket, { branchId: b, lines: [{ productId, quantity: 2 }] });
+  assert.equal(buildStateResponse(bucket).openTotal, 50);
+  const settled = settleBalances(bucket, { all: true, paymentAmount: 20, full: false });
+  assert.equal(settled.totalClosed, 20);
+  assert.equal(bucket.branches[0].openBalance, 18);
+  assert.equal(bucket.branches[1].openBalance, 12);
+  assert.equal(buildStateResponse(bucket).openTotal, 30);
+});

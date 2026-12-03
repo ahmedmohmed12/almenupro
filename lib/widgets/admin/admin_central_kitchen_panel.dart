@@ -424,17 +424,19 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) {
-          double paidPreview = openBefore;
-          if (!all && !fullSettlement) {
-            paidPreview = parsePayment() ?? 0;
-            if (paidPreview < 0) paidPreview = 0;
-            if (paidPreview > openBefore) paidPreview = openBefore;
-          }
-          final remaining = (openBefore - paidPreview).clamp(0.0, openBefore);
           final parsedPayment = parsePayment();
+          final paidPreview = fullSettlement
+              ? openBefore
+              : (parsedPayment ?? 0).clamp(0.0, openBefore);
+          final remaining = (openBefore - paidPreview).clamp(0.0, openBefore);
+          final exceedsOpen =
+              !fullSettlement &&
+              parsedPayment != null &&
+              parsedPayment > openBefore + 0.0005;
           final paymentValid = fullSettlement ||
-              all ||
-              (parsedPayment != null && parsedPayment > 0.0005);
+              (parsedPayment != null &&
+                  parsedPayment > 0.0005 &&
+                  !exceedsOpen);
 
           return Directionality(
             textDirection: TextDirection.rtl,
@@ -458,51 +460,82 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                       textDirection: TextDirection.rtl,
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                    if (!all) ...[
-                      const SizedBox(height: 12),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          'تصفية كاملة (إغلاق الحساب وتصفير الرصيد)',
-                          textDirection: TextDirection.rtl,
-                        ),
-                        value: fullSettlement,
-                        onChanged: (value) => setLocal(() => fullSettlement = value),
+                    const SizedBox(height: 12),
+                    RadioGroup<bool>(
+                      groupValue: fullSettlement,
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setLocal(() => fullSettlement = value);
+                      },
+                      child: Column(
+                        children: [
+                          RadioListTile<bool>(
+                            contentPadding: EdgeInsets.zero,
+                            value: true,
+                            title: const Text(
+                              'تصفية كاملة (إغلاق الحساب وتصفير الرصيد)',
+                              textDirection: TextDirection.rtl,
+                            ),
+                          ),
+                          RadioListTile<bool>(
+                            contentPadding: EdgeInsets.zero,
+                            value: false,
+                            title: const Text(
+                              'دفعة جزئية',
+                              textDirection: TextDirection.rtl,
+                            ),
+                          ),
+                        ],
                       ),
-                      if (!fullSettlement) ...[
-                        const SizedBox(height: 4),
-                        TextField(
-                          controller: paymentCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
-                          ],
-                          decoration: const InputDecoration(
-                            labelText: 'مبلغ الدفعة (د.ك)',
-                            hintText: 'مثال: 20.000',
-                          ),
-                          onChanged: (_) => setLocal(() {}),
+                    ),
+                    if (!fullSettlement) ...[
+                      const SizedBox(height: 4),
+                      TextField(
+                        controller: paymentCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
                         ),
-                        const SizedBox(height: 10),
-                        Text(
-                          'المبلغ في هذه الدفعة: ${paidPreview.toStringAsFixed(3)} د.ك',
-                          textDirection: TextDirection.rtl,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
+                        ],
+                        decoration: InputDecoration(
+                          labelText: 'مبلغ الدفعة (د.ك)',
+                          hintText: 'أقصى ${openBefore.toStringAsFixed(3)}',
+                          errorText: exceedsOpen
+                              ? 'المبلغ أكبر من الرصيد المفتوح'
+                              : null,
                         ),
-                        Text(
-                          'الرصيد المتبقي بعد الدفعة: ${remaining.toStringAsFixed(3)} د.ك',
-                          textDirection: TextDirection.rtl,
-                          style: TextStyle(
-                            fontWeight: remaining > 0.0005
-                                ? FontWeight.w800
-                                : FontWeight.w500,
-                            color: remaining > 0.0005
-                                ? const Color(0xFFB45309)
-                                : const Color(0xFF64748B),
+                        onChanged: (_) => setLocal(() {}),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'المبلغ في هذه الدفعة: ${paidPreview.toStringAsFixed(3)} د.ك',
+                        textDirection: TextDirection.rtl,
+                      ),
+                      Text(
+                        'المتبقي بعد الدفعة: ${remaining.toStringAsFixed(3)} د.ك',
+                        textDirection: TextDirection.rtl,
+                        style: TextStyle(
+                          fontWeight: remaining > 0.0005
+                              ? FontWeight.w800
+                              : FontWeight.w500,
+                          color: remaining > 0.0005
+                              ? const Color(0xFFB45309)
+                              : const Color(0xFF64748B),
+                        ),
+                      ),
+                      if (all)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            'يُوزَّع المبلغ على الفرق ذات الرصيد حسب نسبة كل فرع.',
+                            textDirection: TextDirection.rtl,
+                            style: const TextStyle(
+                              color: Color(0xFF64748B),
+                              fontSize: 12,
+                            ),
                           ),
                         ),
-                      ],
                     ],
                     const SizedBox(height: 12),
                     TextField(
@@ -520,21 +553,20 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                 FilledButton(
                   onPressed: paymentValid
                       ? () {
-                          final payment = fullSettlement || all
-                              ? null
-                              : parsePayment();
+                          final payment =
+                              fullSettlement ? null : parsePayment();
                           Navigator.pop(
                             ctx,
                             (
                               ok: true,
-                              full: fullSettlement || all,
+                              full: fullSettlement,
                               payment: payment,
                             ),
                           );
                         }
                       : null,
                   child: Text(
-                    all || fullSettlement ? 'تأكيد التصفية الكاملة' : 'تسجيل الدفعة',
+                    fullSettlement ? 'تأكيد التصفية الكاملة' : 'تسجيل الدفعة',
                   ),
                 ),
               ],
