@@ -195,6 +195,8 @@ class _InventoryPurchasesSuppliersPaneState
     var purchaseDate = DateTime.now();
     final lines = seedLines ?? [_PurchaseLineDraft()];
     final noteCtrl = TextEditingController();
+    final paidCtrl = TextEditingController();
+    var paymentMode = 'full';
 
     final saved = await showDialog<bool>(
       context: context,
@@ -336,6 +338,39 @@ class _InventoryPurchasesSuppliersPaneState
                       'إجمالي الفاتورة: ${invoiceTotal.toStringAsFixed(3)} د.ك',
                       style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                     ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      value: paymentMode,
+                      decoration: const InputDecoration(labelText: 'طريقة السداد'),
+                      items: const [
+                        DropdownMenuItem(value: 'full', child: Text('مدفوعة بالكامل')),
+                        DropdownMenuItem(value: 'partial', child: Text('دفعة مقدمة / جزئية')),
+                        DropdownMenuItem(value: 'credit', child: Text('آجل (بدون دفعة الآن)')),
+                      ],
+                      onChanged: (v) => setLocal(() => paymentMode = v ?? 'full'),
+                    ),
+                    if (paymentMode == 'partial') ...[
+                      TextField(
+                        controller: paidCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
+                        ],
+                        decoration: InputDecoration(
+                          labelText: 'مبلغ الدفعة الآن (د.ك)',
+                          hintText: 'أقصى ${invoiceTotal.toStringAsFixed(3)}',
+                        ),
+                        onChanged: (_) => setLocal(() {}),
+                      ),
+                      Text(
+                        'المتبقي على المورد: ${(invoiceTotal - (double.tryParse(paidCtrl.text.replaceAll(',', '.')) ?? 0).clamp(0, invoiceTotal)).toStringAsFixed(3)} د.ك',
+                      ),
+                    ],
+                    if (paymentMode == 'credit')
+                      const Text(
+                        'يُحدَّث المخزون والتكلفة فور الاعتماد؛ المتبقي يُسجَّل مستحقاً على المورد.',
+                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      ),
                     TextField(
                       controller: noteCtrl,
                       decoration: const InputDecoration(labelText: 'ملاحظات'),
@@ -381,12 +416,21 @@ class _InventoryPurchasesSuppliersPaneState
     try {
       final dateStr =
           '${purchaseDate.year}-${purchaseDate.month.toString().padLeft(2, '0')}-${purchaseDate.day.toString().padLeft(2, '0')}';
+      double? amountPaid;
+      if (paymentMode == 'partial') {
+        amountPaid = double.tryParse(paidCtrl.text.replaceAll(',', '.'));
+        if (amountPaid == null || amountPaid <= 0) {
+          throw Exception('أدخل مبلغ دفعة صالحاً');
+        }
+      }
       final created = await InventoryApiService.instance.createPurchase(
         {
           'supplierId': supplierId,
           'vendorName': supplier['name'],
           'purchaseDate': dateStr,
           'notes': noteCtrl.text.trim(),
+          'paymentMode': paymentMode,
+          if (amountPaid != null) 'amountPaid': amountPaid,
           'lines': apiLines,
         },
         restaurantId: widget.restaurantId,
@@ -402,6 +446,89 @@ class _InventoryPurchasesSuppliersPaneState
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تم اعتماد فاتورة الشراء وتحديث المخزون والتكلفة')),
+      );
+      await _afterMutation();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  Future<void> _showSupplierPayment(Map<String, dynamic> supplier) async {
+    final remaining = (supplier['totalRemaining'] as num?)?.toDouble() ?? 0;
+    if (remaining <= 0.0005) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('لا يوجد رصيد مستحق على هذا المورد')),
+      );
+      return;
+    }
+    final amountCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    var fullSettlement = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          final parsed = double.tryParse(amountCtrl.text.replaceAll(',', '.'));
+          final valid = fullSettlement || (parsed != null && parsed > 0 && parsed <= remaining + 0.0005);
+          return AlertDialog(
+            title: Text('سداد للمورد: ${supplier['name']}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('المتبقي الحالي: ${remaining.toStringAsFixed(3)} د.ك'),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('تسوية كاملة'),
+                  value: fullSettlement,
+                  onChanged: (v) => setLocal(() => fullSettlement = v),
+                ),
+                if (!fullSettlement)
+                  TextField(
+                    controller: amountCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
+                    ],
+                    decoration: InputDecoration(
+                      labelText: 'مبلغ الدفعة (د.ك)',
+                      hintText: remaining.toStringAsFixed(3),
+                    ),
+                    onChanged: (_) => setLocal(() {}),
+                  ),
+                TextField(
+                  controller: noteCtrl,
+                  decoration: const InputDecoration(labelText: 'ملاحظة'),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+              FilledButton(
+                onPressed: valid ? () => Navigator.pop(ctx, true) : null,
+                child: Text(fullSettlement ? 'تسوية كاملة' : 'تسجيل الدفعة'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await InventoryApiService.instance.recordSupplierPayment(
+        '${supplier['id']}',
+        {
+          if (fullSettlement) 'fullSettlement': true,
+          if (!fullSettlement)
+            'amount': double.tryParse(amountCtrl.text.replaceAll(',', '.')),
+          if (noteCtrl.text.trim().isNotEmpty) 'note': noteCtrl.text.trim(),
+        },
+        restaurantId: widget.restaurantId,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم تحديث سداد المورد')),
       );
       await _afterMutation();
     } catch (error) {
@@ -505,22 +632,60 @@ class _InventoryPurchasesSuppliersPaneState
             )
           else
             ..._suppliers.map(
-              (row) => Card(
-                child: ListTile(
-                  title: Text(row['name']?.toString() ?? ''),
-                  subtitle: Text(
-                    [
-                      if ((row['phone']?.toString() ?? '').isNotEmpty) row['phone'],
-                      if ((row['notes']?.toString() ?? '').isNotEmpty) row['notes'],
-                      'إجمالي المشتريات: ${((row['totalPurchases'] as num?) ?? 0).toStringAsFixed(3)} د.ك',
-                    ].whereType<String>().join(' · '),
+              (row) {
+                final total = (row['totalPurchases'] as num?)?.toDouble() ?? 0;
+                final paid = (row['totalPaid'] as num?)?.toDouble() ?? 0;
+                final due = (row['totalRemaining'] as num?)?.toDouble() ?? 0;
+                return Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    row['name']?.toString() ?? '',
+                                    style: const TextStyle(fontWeight: FontWeight.w800),
+                                  ),
+                                  if ((row['phone']?.toString() ?? '').isNotEmpty)
+                                    Text(row['phone']?.toString() ?? ''),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline, color: Colors.red),
+                              onPressed: () => _deleteSupplier(row),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          'مشتريات: ${total.toStringAsFixed(3)} · مدفوع: ${paid.toStringAsFixed(3)} · متبقي: ${due.toStringAsFixed(3)} د.ك',
+                          style: TextStyle(
+                            fontWeight: due > 0.0005 ? FontWeight.w700 : FontWeight.w500,
+                            color: due > 0.0005
+                                ? const Color(0xFFB45309)
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                        if (due > 0.0005)
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton.icon(
+                              onPressed: () => _showSupplierPayment(row),
+                              icon: const Icon(Icons.payments_outlined, size: 18),
+                              label: const Text('تسجيل دفعة / تسوية'),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.red),
-                    onPressed: () => _deleteSupplier(row),
-                  ),
-                ),
-              ),
+                );
+              },
             ),
           const SizedBox(height: 16),
           Row(
@@ -551,6 +716,7 @@ class _InventoryPurchasesSuppliersPaneState
               final closed = _isClosed(row);
               final total =
                   (row['totalWithTax'] as num?)?.toDouble() ?? (row['subtotal'] as num?)?.toDouble() ?? 0;
+              final due = (row['amountDue'] as num?)?.toDouble();
               final lineCount = (row['lines'] as List?)?.length ?? 0;
               return Card(
                 child: ListTile(
@@ -559,7 +725,8 @@ class _InventoryPurchasesSuppliersPaneState
                   ),
                   subtitle: Text(
                     '${row['purchaseDate'] ?? row['createdAt'] ?? ''} · $lineCount بند · '
-                    '${closed ? 'معتمدة' : 'مسودة'}',
+                    '${closed ? 'معتمدة' : 'مسودة'}'
+                    '${due != null && due > 0.0005 ? ' · متبقي ${due.toStringAsFixed(3)} د.ك' : ''}',
                   ),
                   leading: Icon(
                     closed ? Icons.check_circle : Icons.pending_outlined,

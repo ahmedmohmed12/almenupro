@@ -13,7 +13,9 @@ import 'inventory_purchases_suppliers_pane.dart';
 
 /// Main inventory & costing hub — items, daily moves, reports (Foodics-style).
 class InventoryModulePage extends StatefulWidget {
-  const InventoryModulePage({super.key});
+  const InventoryModulePage({super.key, this.initialTabIndex = 0});
+
+  final int initialTabIndex;
 
   @override
   State<InventoryModulePage> createState() => _InventoryModulePageState();
@@ -40,7 +42,8 @@ class _InventoryModulePageState extends State<InventoryModulePage>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 5, vsync: this);
+    final startTab = widget.initialTabIndex.clamp(0, 4);
+    _tabs = TabController(length: 5, vsync: this, initialIndex: startTab);
     SuperAdminScopeService.instance.addListener(_onScopeChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_bootstrap()));
   }

@@ -288,6 +288,52 @@ class InventoryApiService {
     if (response.statusCode != 200) throw _fail(response, 'فشل حذف المورد');
   }
 
+  Future<Map<String, dynamic>> fetchStockAlerts({String? restaurantId}) async {
+    final response = await http
+        .get(
+          _uri('/inventory/stock-alerts', restaurantId: restaurantId),
+          headers: _headers,
+        )
+        .timeout(const Duration(seconds: 45));
+    if (response.statusCode != 200) throw _fail(response, 'فشل تحميل تنبيهات المخزون');
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
+  Future<Map<String, dynamic>> recordSupplierPayment(
+    String supplierId,
+    Map<String, dynamic> body, {
+    String? restaurantId,
+  }) async {
+    final response = await http
+        .post(
+          _uri('/inventory/suppliers/$supplierId/payments', restaurantId: restaurantId),
+          headers: _headers,
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 60));
+    if (response.statusCode != 200) {
+      throw _fail(response, 'فشل تسجيل دفعة المورد');
+    }
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchSupplierPayments(
+    String supplierId, {
+    String? restaurantId,
+  }) async {
+    final response = await http
+        .get(
+          _uri('/inventory/suppliers/$supplierId/payments', restaurantId: restaurantId),
+          headers: _headers,
+        )
+        .timeout(const Duration(seconds: 45));
+    if (response.statusCode != 200) throw _fail(response, 'فشل تحميل سجل الدفعات');
+    final decoded = jsonDecode(response.body);
+    final raw = decoded is Map ? decoded['payments'] : decoded;
+    if (raw is! List) return const [];
+    return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
   Future<List<Map<String, dynamic>>> fetchLowStockItems({String? restaurantId}) async {
     final response = await http
         .get(

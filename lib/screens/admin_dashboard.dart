@@ -98,6 +98,7 @@ class _AdminDashboardState extends State<AdminDashboard>
   int _selectedIndex = AdminSidebar.analyticsIndex;
   AdminMenuPanelStatus? _menuPanelStatus;
   var _menuRevision = 0;
+  var _inventoryInitialTab = 0;
 
   final _whatsappController = TextEditingController();
   String _whatsappCountryCode = WhatsAppPhone.defaultCountryCode;
@@ -1625,7 +1626,16 @@ class _AdminDashboardState extends State<AdminDashboard>
         isSuperAdmin: _isSuperAdmin,
         onLogout: _confirmLogout,
         onItemSelected: (index) {
-          setState(() => _selectedIndex = index);
+          setState(() {
+            final items = sidebarItems;
+            if (index >= 0 &&
+                index < items.length &&
+                identical(items[index], AdminSidebar.inventoryItem) &&
+                index != _selectedIndex) {
+              _inventoryInitialTab = 0;
+            }
+            _selectedIndex = index;
+          });
           if (inDrawer) {
             Navigator.of(context).maybePop();
           }
@@ -1904,11 +1914,11 @@ class _AdminDashboardState extends State<AdminDashboard>
       return const AdminCentralKitchenPanel();
     }
     if (identical(item, AdminSidebar.inventoryItem)) {
-      return const InventoryModulePage();
+      return _buildInventoryModule();
     }
     if (identical(item, AdminSidebar.tablesItem)) {
       if (_inventoryManagementEnabled && !_tableManagementEnabled) {
-        return const InventoryModulePage();
+        return _buildInventoryModule();
       }
       return const AdminTablesPanel();
     }
@@ -1984,11 +1994,11 @@ class _AdminDashboardState extends State<AdminDashboard>
           return const HrModulePage();
         case AdminSidebar.superTablesIndex:
           if (_inventoryManagementEnabled && !_tableManagementEnabled) {
-            return const InventoryModulePage();
+            return _buildInventoryModule();
           }
           return const AdminTablesPanel();
         case AdminSidebar.superInventoryIndex:
-          return const InventoryModulePage();
+          return _buildInventoryModule();
         case AdminSidebar.superCentralKitchenIndex:
           return const AdminCentralKitchenPanel();
         default:
@@ -2047,11 +2057,11 @@ class _AdminDashboardState extends State<AdminDashboard>
         return const HrModulePage();
       case AdminSidebar.tablesIndex:
         if (_inventoryManagementEnabled && !_tableManagementEnabled) {
-          return const InventoryModulePage();
+          return _buildInventoryModule();
         }
         return const AdminTablesPanel();
       case AdminSidebar.inventoryIndex:
-        return const InventoryModulePage();
+        return _buildInventoryModule();
       case AdminSidebar.centralKitchenIndex:
         return const AdminCentralKitchenPanel();
       case AdminSidebar.posIndex:
@@ -2372,16 +2382,35 @@ class _AdminDashboardState extends State<AdminDashboard>
     );
   }
 
+  Widget _buildInventoryModule() {
+    return InventoryModulePage(
+      key: ValueKey('inventory-tab-$_inventoryInitialTab'),
+      initialTabIndex: _inventoryInitialTab,
+    );
+  }
+
+  void _openInventoryPurchasesTab() {
+    setState(() {
+      _inventoryInitialTab = 2;
+      _selectedIndex = _isSuperAdmin
+          ? AdminSidebar.superInventoryIndex
+          : AdminSidebar.inventoryIndex;
+    });
+  }
+
   Widget _buildAnalyticsTab() {
     final hrIndex = _isSuperAdmin
         ? AdminSidebar.superHrIndex
         : AdminSidebar.hrIndex;
-  final canReview =
+    final canReview =
         AdminAuthService.instance.isRestaurantAdmin ||
         AdminAuthService.instance.isSuperAdmin ||
         PosOperationsService.instance.canReviewRemoteApprovals();
     return AdminAnalyticsReportsPanel(
       onOpenHr: () => setState(() => _selectedIndex = hrIndex),
+      onOpenInventoryPurchases:
+          _inventoryManagementEnabled ? _openInventoryPurchasesTab : null,
+      inventoryShortageEnabled: _inventoryManagementEnabled,
       showKitchenVoidTab: canReview,
     );
   }

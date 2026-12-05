@@ -15,16 +15,21 @@ import 'manager/admin_manager_reports_panel.dart';
 import 'pos/pos_kitchen_void_liabilities_page.dart';
 import 'admin_cashier_drawer_approvals_live_card.dart';
 import 'admin_wamd_approvals_live_card.dart';
+import 'inventory/admin_inventory_shortage_summary_card.dart';
 
 class AdminAnalyticsReportsPanel extends StatefulWidget {
   const AdminAnalyticsReportsPanel({
     super.key,
     this.onOpenHr,
+    this.onOpenInventoryPurchases,
+    this.inventoryShortageEnabled = false,
     this.showKitchenVoidTab = false,
   });
 
   static const burgundy = Color(0xFF6B1124);
   final VoidCallback? onOpenHr;
+  final VoidCallback? onOpenInventoryPurchases;
+  final bool inventoryShortageEnabled;
   final bool showKitchenVoidTab;
 
   @override
@@ -141,7 +146,11 @@ class _AdminAnalyticsReportsPanelState extends State<AdminAnalyticsReportsPanel>
           Expanded(
             child: TabBarView(
               children: [
-                _LiveDesk(onOpenHr: widget.onOpenHr),
+                _LiveDesk(
+                  onOpenHr: widget.onOpenHr,
+                  onOpenInventoryPurchases: widget.onOpenInventoryPurchases,
+                  inventoryShortageEnabled: widget.inventoryShortageEnabled,
+                ),
                 const SingleChildScrollView(
                   padding: EdgeInsets.all(16),
                   child: Column(
@@ -217,14 +226,25 @@ class _KitchenVoidTabLabel extends StatelessWidget {
 }
 
 class _LiveDesk extends StatelessWidget {
-  const _LiveDesk({this.onOpenHr});
+  const _LiveDesk({
+    this.onOpenHr,
+    this.onOpenInventoryPurchases,
+    this.inventoryShortageEnabled = false,
+  });
 
   final VoidCallback? onOpenHr;
+  final VoidCallback? onOpenInventoryPurchases;
+  final bool inventoryShortageEnabled;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
+        if (onOpenInventoryPurchases != null)
+          AdminInventoryShortageSummaryCard(
+            inventoryEnabled: inventoryShortageEnabled,
+            onOpenPurchases: onOpenInventoryPurchases!,
+          ),
         HrSummaryCard(onOpen: onOpenHr),
         const AdminCashierDrawerApprovalsLiveCard(),
         const AdminWamdApprovalsLiveCard(),
