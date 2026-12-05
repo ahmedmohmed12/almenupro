@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../services/admin_auth_service.dart';
 import '../../../services/inventory_api_service.dart';
@@ -157,6 +158,21 @@ class _InventoryModulePageState extends State<InventoryModulePage>
     ('unit', 'وحدة'),
   ];
 
+  String _formatMinReorder(Object? value) {
+    final n = (value as num?)?.toDouble();
+    if (n == null || n <= 0) return '';
+    if (n == n.roundToDouble()) return n.toStringAsFixed(0);
+    return n.toStringAsFixed(3);
+  }
+
+  double? _parseMinReorder(String raw) {
+    final trimmed = raw.trim().replaceAll(',', '.');
+    if (trimmed.isEmpty) return null;
+    final parsed = double.tryParse(trimmed);
+    if (parsed == null || parsed < 0) return null;
+    return parsed;
+  }
+
   Future<void> _showAddItemDialog({bool prep = false}) async {
     await _showItemEditorDialog(prep: prep);
   }
@@ -172,6 +188,14 @@ class _InventoryModulePageState extends State<InventoryModulePage>
     final nameCtrl = TextEditingController(text: existing?['name']?.toString() ?? '');
     final categoryCtrl = TextEditingController(
       text: existing?['category']?.toString() ?? (prep ? 'تحضير' : 'خام'),
+    );
+    final minReorderCtrl = TextEditingController(
+      text: _formatMinReorder(
+        existing?['minStockAlert'] ??
+            existing?['minLevel'] ??
+            existing?['minStock'] ??
+            existing?['reorderLevel'],
+      ),
     );
     var recipeUom = existing?['recipeUom']?.toString() ??
         existing?['ingredientUom']?.toString() ??
@@ -357,6 +381,22 @@ class _InventoryModulePageState extends State<InventoryModulePage>
                         ),
                         onChanged: (v) => factor = double.tryParse(v) ?? factor,
                       ),
+                      if (itemType == 'RAW') ...[
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: minReorderCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
+                          ],
+                          decoration: InputDecoration(
+                            labelText: 'الحد الأدنى للشراء',
+                            border: const OutlineInputBorder(),
+                            helperText:
+                                'يُستخدم لتنبيه «قربت تخلص» و«خلصت» في لوحة المتابعة والمشتريات (${recipeUom})',
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -398,6 +438,12 @@ class _InventoryModulePageState extends State<InventoryModulePage>
       if (unitPresetId != null && unitPresetId!.isNotEmpty) 'unitPresetId': unitPresetId,
       if (purchasingUnits.isNotEmpty) 'purchasingUnits': purchasingUnits,
       if (editing) 'isActive': isActive,
+      if (itemType == 'RAW') ...{
+        'minStockAlert': _parseMinReorder(minReorderCtrl.text) ?? 0,
+        'minLevel': _parseMinReorder(minReorderCtrl.text) ?? 0,
+        'minStock': _parseMinReorder(minReorderCtrl.text) ?? 0,
+        'reorderLevel': _parseMinReorder(minReorderCtrl.text) ?? 0,
+      },
     };
 
     try {
@@ -730,6 +776,10 @@ class _InventoryModulePageState extends State<InventoryModulePage>
                 final qty = row['currentQty'] ?? 0;
                 final avg = row['avgCost'] ?? 0;
                 final active = row['isActive'] != false;
+                final minReorder = (row['minStockAlert'] as num?)?.toDouble() ??
+                    (row['minLevel'] as num?)?.toDouble() ??
+                    (row['minStock'] as num?)?.toDouble() ??
+                    (row['reorderLevel'] as num?)?.toDouble();
                 return Card(
                   color: active ? null : const Color(0xFFF5F5F5),
                   child: ListTile(
@@ -737,6 +787,7 @@ class _InventoryModulePageState extends State<InventoryModulePage>
                     subtitle: Text(
                       '$type • ${row['recipeUom'] ?? row['ingredientUom'] ?? 'وحدة'} • '
                       'معامل ${row['storageToRecipeFactor'] ?? row['conversionFactor'] ?? 1} • AVCO $avg'
+                      '${minReorder != null && minReorder > 0 ? ' • حد شراء $minReorder' : ''}'
                       '${active ? '' : ' • مؤرشف'}',
                     ),
                     trailing: Row(
