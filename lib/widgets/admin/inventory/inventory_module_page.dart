@@ -9,6 +9,7 @@ import '../../../utils/inventory_uom.dart';
 import 'inventory_theme.dart';
 import 'inventory_transactions_pane.dart';
 import 'inventory_reports_pane.dart';
+import 'inventory_purchases_suppliers_pane.dart';
 
 /// Main inventory & costing hub — items, daily moves, reports (Foodics-style).
 class InventoryModulePage extends StatefulWidget {
@@ -39,7 +40,7 @@ class _InventoryModulePageState extends State<InventoryModulePage>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 4, vsync: this);
+    _tabs = TabController(length: 5, vsync: this);
     SuperAdminScopeService.instance.addListener(_onScopeChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_bootstrap()));
   }
@@ -589,6 +590,7 @@ class _InventoryModulePageState extends State<InventoryModulePage>
             tabs: const [
               Tab(text: 'المواد والتحضيرات'),
               Tab(text: 'الحركات اليومية'),
+              Tab(text: 'المشتريات والموردين'),
               Tab(text: 'التقارير'),
               Tab(text: 'مستويات المخزون'),
             ],
@@ -630,6 +632,7 @@ class _InventoryModulePageState extends State<InventoryModulePage>
             children: [
               SizedBox.expand(child: _itemsTab()),
               SizedBox.expand(child: _transactionsTab()),
+              SizedBox.expand(child: _purchasesSuppliersTab()),
               SizedBox.expand(child: _reportsTab()),
               SizedBox.expand(child: _levelsTab()),
             ],
@@ -760,6 +763,14 @@ class _InventoryModulePageState extends State<InventoryModulePage>
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
+    );
+  }
+
+  Widget _purchasesSuppliersTab() {
+    return InventoryPurchasesSuppliersPane(
+      restaurantId: _restaurantId,
+      stockItems: _items,
+      onRefresh: _bootstrap,
     );
   }
 

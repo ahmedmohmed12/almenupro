@@ -250,6 +250,58 @@ class InventoryApiService {
     return Map<String, dynamic>.from(decoded as Map);
   }
 
+  Future<List<Map<String, dynamic>>> fetchSuppliers({String? restaurantId}) async {
+    final response = await http
+        .get(_uri('/inventory/suppliers', restaurantId: restaurantId), headers: _headers)
+        .timeout(const Duration(seconds: 45));
+    if (response.statusCode != 200) throw _fail(response, 'فشل تحميل الموردين');
+    final decoded = jsonDecode(response.body);
+    final raw = decoded is Map ? decoded['suppliers'] : decoded;
+    if (raw is! List) return const [];
+    return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  Future<Map<String, dynamic>> createSupplier(
+    Map<String, dynamic> body, {
+    String? restaurantId,
+  }) async {
+    final response = await http
+        .post(
+          _uri('/inventory/suppliers', restaurantId: restaurantId),
+          headers: _headers,
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 45));
+    if (response.statusCode != 201 && response.statusCode != 200) {
+      throw _fail(response, 'فشل إضافة المورد');
+    }
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
+  Future<void> deleteSupplier(String supplierId, {String? restaurantId}) async {
+    final response = await http
+        .delete(
+          _uri('/inventory/suppliers/$supplierId', restaurantId: restaurantId),
+          headers: _headers,
+        )
+        .timeout(const Duration(seconds: 45));
+    if (response.statusCode != 200) throw _fail(response, 'فشل حذف المورد');
+  }
+
+  Future<List<Map<String, dynamic>>> fetchLowStockItems({String? restaurantId}) async {
+    final response = await http
+        .get(
+          _uri('/inventory/items', restaurantId: restaurantId, query: {'lowStock': '1'}),
+          headers: _headers,
+        )
+        .timeout(const Duration(seconds: 45));
+    if (response.statusCode != 200) throw _fail(response, 'فشل تحميل النواقص');
+    final decoded = jsonDecode(response.body);
+    final raw = decoded is Map ? decoded['items'] : decoded;
+    if (raw is! List) return const [];
+    return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
   Future<List<Map<String, dynamic>>> fetchPurchases({String? restaurantId}) async {
     final response = await http
         .get(_uri('/inventory/purchases', restaurantId: restaurantId), headers: _headers)
