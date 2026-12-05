@@ -76,14 +76,17 @@ class _InventoryPurchasesSuppliersPaneState
     await widget.onRefresh();
   }
 
-  Future<void> _addSupplier() async {
-    final nameCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    final notesCtrl = TextEditingController();
+  Future<Map<String, dynamic>?> _showSupplierForm({
+    Map<String, dynamic>? existing,
+  }) async {
+    final editing = existing != null;
+    final nameCtrl = TextEditingController(text: existing?['name']?.toString() ?? '');
+    final phoneCtrl = TextEditingController(text: existing?['phone']?.toString() ?? '');
+    final notesCtrl = TextEditingController(text: existing?['notes']?.toString() ?? '');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('مورد جديد'),
+        title: Text(editing ? 'تعديل المورد' : 'إضافة مورد'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -91,6 +94,7 @@ class _InventoryPurchasesSuppliersPaneState
               TextField(
                 controller: nameCtrl,
                 decoration: const InputDecoration(labelText: 'اسم المورد *'),
+                textDirection: TextDirection.rtl,
               ),
               TextField(
                 controller: phoneCtrl,
@@ -101,31 +105,55 @@ class _InventoryPurchasesSuppliersPaneState
                 controller: notesCtrl,
                 decoration: const InputDecoration(labelText: 'ملاحظات'),
                 maxLines: 2,
+                textDirection: TextDirection.rtl,
               ),
             ],
           ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: InventoryTheme.burgundy),
+            child: Text(editing ? 'حفظ التعديل' : 'حفظ المورد'),
+          ),
         ],
       ),
     );
-    if (ok != true || nameCtrl.text.trim().isEmpty) return;
+    if (ok != true || nameCtrl.text.trim().isEmpty) return null;
+    final body = {
+      'name': nameCtrl.text.trim(),
+      'phone': phoneCtrl.text.trim(),
+      'notes': notesCtrl.text.trim(),
+    };
     try {
-      await InventoryApiService.instance.createSupplier(
-        {
-          'name': nameCtrl.text.trim(),
-          'phone': phoneCtrl.text.trim(),
-          'notes': notesCtrl.text.trim(),
-        },
+      if (editing) {
+        return await InventoryApiService.instance.patchSupplier(
+          '${existing!['id']}',
+          body,
+          restaurantId: widget.restaurantId,
+        );
+      }
+      return await InventoryApiService.instance.createSupplier(
+        body,
         restaurantId: widget.restaurantId,
       );
-      await _afterMutation();
     } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      }
+      return null;
     }
+  }
+
+  Future<void> _addSupplier() async {
+    final created = await _showSupplierForm();
+    if (created != null) await _afterMutation();
+  }
+
+  Future<void> _editSupplier(Map<String, dynamic> supplier) async {
+    final updated = await _showSupplierForm(existing: supplier);
+    if (updated != null) await _afterMutation();
   }
 
   Future<void> _deleteSupplier(Map<String, dynamic> supplier) async {
@@ -178,12 +206,6 @@ class _InventoryPurchasesSuppliersPaneState
   }
 
   Future<void> _showPurchaseDialog({List<_PurchaseLineDraft>? seedLines}) async {
-    if (_suppliers.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('أضف مورداً واحداً على الأقل قبل إنشاء فاتورة شراء')),
-      );
-      return;
-    }
     if (_rawItems.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('لا توجد مواد خام لإضافتها للفاتورة')),
@@ -191,7 +213,9 @@ class _InventoryPurchasesSuppliersPaneState
       return;
     }
 
-    String? supplierId = _suppliers.first['id']?.toString();
+    var suppliersInDialog = List<Map<String, dynamic>>.from(_suppliers);
+    String? supplierId =
+        suppliersInDialog.isNotEmpty ? suppliersInDialog.first['id']?.toString() : null;
     var purchaseDate = DateTime.now();
     final lines = seedLines ?? [_PurchaseLineDraft()];
     final noteCtrl = TextEditingController();
@@ -216,18 +240,40 @@ class _InventoryPurchasesSuppliersPaneState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    DropdownButtonFormField<String>(
-                      value: supplierId,
-                      decoration: const InputDecoration(labelText: 'المورد'),
-                      items: _suppliers
-                          .map(
-                            (s) => DropdownMenuItem(
-                              value: s['id']?.toString(),
-                              child: Text(s['name']?.toString() ?? ''),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (v) => setLocal(() => supplierId = v),
+                    if (suppliersInDialog.isEmpty)
+                      const Text(
+                        'لا يوجد موردون. أضف مورداً سريعاً ثم أكمل الفاتورة.',
+                        style: TextStyle(color: Color(0xFF64748B)),
+                      )
+                    else
+                      DropdownButtonFormField<String>(
+                        value: supplierId,
+                        decoration: const InputDecoration(labelText: 'المورد'),
+                        items: suppliersInDialog
+                            .map(
+                              (s) => DropdownMenuItem(
+                                value: s['id']?.toString(),
+                                child: Text(s['name']?.toString() ?? ''),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) => setLocal(() => supplierId = v),
+                      ),
+                    const SizedBox(height: 6),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final created = await _showSupplierForm();
+                        if (created == null) return;
+                        await _reload();
+                        if (!ctx.mounted) return;
+                        suppliersInDialog = List<Map<String, dynamic>>.from(_suppliers);
+                        setLocal(() {
+                          supplierId = created['id']?.toString() ??
+                              suppliersInDialog.last['id']?.toString();
+                        });
+                      },
+                      icon: const Icon(Icons.person_add_alt_1, size: 18),
+                      label: const Text('إضافة مورد سريع'),
                     ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -382,7 +428,9 @@ class _InventoryPurchasesSuppliersPaneState
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
               FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
+                onPressed: supplierId != null && suppliersInDialog.isNotEmpty
+                    ? () => Navigator.pop(ctx, true)
+                    : null,
                 child: const Text('حفظ واعتماد'),
               ),
             ],
@@ -392,7 +440,17 @@ class _InventoryPurchasesSuppliersPaneState
     );
     if (saved != true || supplierId == null) return;
 
-    final supplier = _suppliers.firstWhere((s) => s['id']?.toString() == supplierId);
+    final supplier = _suppliers.firstWhere(
+      (s) => s['id']?.toString() == supplierId,
+      orElse: () => const {},
+    );
+    if (supplier.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اختر مورداً صالحاً للفاتورة')),
+      );
+      return;
+    }
     final apiLines = <Map<String, dynamic>>[];
     for (final line in lines) {
       if (line.itemId == null || line.itemId!.isEmpty) continue;
@@ -615,19 +673,32 @@ class _InventoryPurchasesSuppliersPaneState
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                 ),
               ),
-              FilledButton.tonalIcon(
+              FilledButton.icon(
                 onPressed: _addSupplier,
+                style: FilledButton.styleFrom(backgroundColor: InventoryTheme.burgundy),
                 icon: const Icon(Icons.person_add_alt_1, size: 18),
-                label: const Text('مورد'),
+                label: const Text('إضافة مورد'),
               ),
             ],
           ),
           const SizedBox(height: 8),
           if (_suppliers.isEmpty)
-            const Card(
+            Card(
               child: Padding(
-                padding: EdgeInsets.all(14),
-                child: Text('لا يوجد موردون بعد. أضف مورداً لربط فواتير الشراء.'),
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('لا يوجد موردون بعد. أضف مورداً لربط فواتير الشراء والسداد.'),
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      onPressed: _addSupplier,
+                      style: FilledButton.styleFrom(backgroundColor: InventoryTheme.burgundy),
+                      icon: const Icon(Icons.person_add_alt_1),
+                      label: const Text('إضافة مورد'),
+                    ),
+                  ],
+                ),
               ),
             )
           else
@@ -658,6 +729,12 @@ class _InventoryPurchasesSuppliersPaneState
                               ),
                             ),
                             IconButton(
+                              tooltip: 'تعديل',
+                              icon: const Icon(Icons.edit_outlined),
+                              onPressed: () => _editSupplier(row),
+                            ),
+                            IconButton(
+                              tooltip: 'حذف',
                               icon: const Icon(Icons.delete_outline, color: Colors.red),
                               onPressed: () => _deleteSupplier(row),
                             ),

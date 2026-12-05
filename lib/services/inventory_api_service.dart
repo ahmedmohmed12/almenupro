@@ -278,6 +278,22 @@ class InventoryApiService {
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
+  Future<Map<String, dynamic>> patchSupplier(
+    String supplierId,
+    Map<String, dynamic> body, {
+    String? restaurantId,
+  }) async {
+    final response = await http
+        .patch(
+          _uri('/inventory/suppliers/$supplierId', restaurantId: restaurantId),
+          headers: _headers,
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 45));
+    if (response.statusCode != 200) throw _fail(response, 'فشل تعديل المورد');
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
   Future<void> deleteSupplier(String supplierId, {String? restaurantId}) async {
     final response = await http
         .delete(
