@@ -3274,11 +3274,13 @@ class ApiService {
     String? id,
     required String name,
     required double unitPrice,
+    List<Map<String, dynamic>>? recipe,
   }) async {
     final payload = <String, dynamic>{
       if (id != null && id.isNotEmpty) 'id': id,
       'name': name,
       'unitPrice': unitPrice,
+      if (recipe != null) 'recipe': recipe,
     };
     final response = await http
         .post(
@@ -3393,6 +3395,143 @@ class ApiService {
         )
         .timeout(_fetchTimeout);
     return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<CentralKitchenState> saveCentralKitchenRawMaterial({
+    String? restaurantId,
+    String? id,
+    required String name,
+    required String unit,
+    required double currentQty,
+    required double unitCost,
+    required double minStock,
+  }) async {
+    final response = await http
+        .post(
+          _uri('/central-kitchen/raw-materials', _restaurantQuery(restaurantId: restaurantId)),
+          headers: _jsonHeaders,
+          body: jsonEncode({
+            if (id != null && id.isNotEmpty) 'id': id,
+            'name': name,
+            'unit': unit,
+            'currentQty': currentQty,
+            'unitCost': unitCost,
+            'minStock': minStock,
+          }),
+        )
+        .timeout(_fetchTimeout);
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<CentralKitchenState> deleteCentralKitchenRawMaterial({
+    String? restaurantId,
+    required String rawId,
+  }) async {
+    final response = await http.delete(
+      _uri(
+        '/central-kitchen/raw-materials/${Uri.encodeComponent(rawId)}',
+        _restaurantQuery(restaurantId: restaurantId),
+      ),
+      headers: _jsonHeaders,
+    ).timeout(_fetchTimeout);
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<CentralKitchenState> saveCentralKitchenSupplier({
+    String? restaurantId,
+    String? id,
+    required String name,
+    String phone = '',
+    String notes = '',
+  }) async {
+    final response = await http
+        .post(
+          _uri('/central-kitchen/suppliers', _restaurantQuery(restaurantId: restaurantId)),
+          headers: _jsonHeaders,
+          body: jsonEncode({
+            if (id != null && id.isNotEmpty) 'id': id,
+            'name': name,
+            'phone': phone,
+            'notes': notes,
+          }),
+        )
+        .timeout(_fetchTimeout);
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<CentralKitchenState> createCentralKitchenPurchase({
+    String? restaurantId,
+    required Map<String, dynamic> body,
+  }) async {
+    final response = await http
+        .post(
+          _uri('/central-kitchen/purchases', _restaurantQuery(restaurantId: restaurantId)),
+          headers: _jsonHeaders,
+          body: jsonEncode(body),
+        )
+        .timeout(_fetchTimeout);
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<CentralKitchenState> payCentralKitchenSupplier({
+    String? restaurantId,
+    required String supplierId,
+    required double amount,
+    String note = '',
+  }) async {
+    final response = await http
+        .post(
+          _uri(
+            '/central-kitchen/suppliers/${Uri.encodeComponent(supplierId)}/payments',
+            _restaurantQuery(restaurantId: restaurantId),
+          ),
+          headers: _jsonHeaders,
+          body: jsonEncode({'amount': amount, if (note.isNotEmpty) 'note': note}),
+        )
+        .timeout(_fetchTimeout);
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<CentralKitchenState> addCentralKitchenExpense({
+    String? restaurantId,
+    required String title,
+    required double amount,
+    required String category,
+    String date = '',
+    String notes = '',
+  }) async {
+    final response = await http
+        .post(
+          _uri('/central-kitchen/expenses', _restaurantQuery(restaurantId: restaurantId)),
+          headers: _jsonHeaders,
+          body: jsonEncode({
+            'title': title,
+            'amount': amount,
+            'category': category,
+            if (date.isNotEmpty) 'date': date,
+            if (notes.isNotEmpty) 'notes': notes,
+          }),
+        )
+        .timeout(_fetchTimeout);
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<CentralKitchenPnL> fetchCentralKitchenPnL({
+    String? restaurantId,
+    String preset = 'today',
+    String? from,
+    String? to,
+  }) async {
+    final query = Map<String, String>.from(_restaurantQuery(restaurantId: restaurantId));
+    query['preset'] = preset;
+    if (from != null) query['from'] = from;
+    if (to != null) query['to'] = to;
+    final response = await _get(
+      _uri('/central-kitchen/pnl', query),
+      headers: _jsonHeaders,
+    );
+    if (response.statusCode != 200) throw Exception('فشل تحميل الأرباح والخسائر');
+    return CentralKitchenPnL.fromJson(_decodedMap(response));
   }
 
   CentralKitchenState _centralKitchenStateFromResponse(http.Response response) {

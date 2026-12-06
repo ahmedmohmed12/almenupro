@@ -9,6 +9,13 @@ import '../../services/super_admin_scope_service.dart';
 import '../../theme/app_theme.dart';
 import 'admin_breakpoints.dart';
 import 'admin_responsive_layout.dart';
+import 'central_kitchen/admin_central_kitchen_ops_tabs.dart';
+
+class _CkRecipeDraft {
+  _CkRecipeDraft({required this.rawId, required this.qty});
+  String rawId;
+  final TextEditingController qty;
+}
 
 class AdminCentralKitchenPanel extends StatefulWidget {
   const AdminCentralKitchenPanel({super.key});
@@ -40,7 +47,7 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 4, vsync: this);
+    _tabs = TabController(length: 7, vsync: this);
     SuperAdminScopeService.instance.addListener(_onScopeChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
@@ -97,46 +104,117 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
     final priceCtrl = TextEditingController(
       text: product != null ? product.unitPrice.toStringAsFixed(3) : '',
     );
+    final raws = _state?.rawMaterials ?? const [];
+    final recipeLines = product?.recipe
+            .map(
+              (r) => _CkRecipeDraft(
+                rawId: r.rawMaterialId,
+                qty: TextEditingController(text: r.qtyPerUnit.toString()),
+              ),
+            )
+            .toList() ??
+        <_CkRecipeDraft>[];
+    if (recipeLines.isEmpty && raws.isNotEmpty) {
+      recipeLines.add(_CkRecipeDraft(rawId: raws.first.id, qty: TextEditingController(text: '1')));
+    }
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(product == null ? 'منتج جديد' : 'تعديل المنتج'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'اسم المنتج'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(product == null ? 'منتج جديد' : 'تعديل المنتج'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: 'اسم المنتج'),
+                  ),
+                  TextField(
+                    controller: priceCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'سعر الصرف للفرع (د.ك)'),
+                  ),
+                  const SizedBox(height: 8),
+                  const Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text('مكونات الوصفة (للوحدة)', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                  ...recipeLines.map((line) {
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            value: raws.any((r) => r.id == line.rawId) ? line.rawId : null,
+                            items: raws
+                                .map((r) => DropdownMenuItem(value: r.id, child: Text(r.name)))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v == null) return;
+                              setLocal(() => line.rawId = v);
+                            },
+                            decoration: const InputDecoration(labelText: 'مادة خام'),
+                          ),
+                        ),
+                        Expanded(
+                          child: TextField(
+                            controller: line.qty,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: const InputDecoration(labelText: 'كمية'),
+                          ),
+                        ),
+                      ],
+                    );
+                  }),
+                  TextButton.icon(
+                    onPressed: raws.isEmpty
+                        ? null
+                        : () => setLocal(() {
+                              recipeLines.add(
+                                _CkRecipeDraft(
+                                  rawId: raws.first.id,
+                                  qty: TextEditingController(text: '1'),
+                                ),
+                              );
+                            }),
+                    icon: const Icon(Icons.add),
+                    label: const Text('مكون'),
+                  ),
+                ],
+              ),
             ),
-            TextField(
-              controller: priceCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'السعر (د.ك)'),
-            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('حفظ'),
-          ),
-        ],
       ),
     );
     if (ok != true) return;
     final price = double.tryParse(priceCtrl.text.replaceAll(',', '.'));
     if (price == null || price <= 0) return;
+    final recipe = recipeLines
+        .map((line) => {
+              'rawMaterialId': line.rawId,
+              'qtyPerUnit': double.tryParse(line.qty.text.replaceAll(',', '.')) ?? 0,
+            })
+        .where((row) => (row['qtyPerUnit'] as num) > 0)
+        .toList();
     final state = await ApiService.instance.saveCentralKitchenProduct(
       restaurantId: _restaurantId,
       id: product?.id,
       name: nameCtrl.text.trim(),
       unitPrice: price,
+      recipe: recipe,
     );
     if (mounted) _applyState(state);
+  }
+
+  void _openPurchasesTab() {
+    if (_tabs.length > 5) _tabs.animateTo(5);
   }
 
   Future<void> _deleteProduct(CentralKitchenProduct product) async {
@@ -738,6 +816,9 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                                 _rtlTab('الفروع'),
                                 _rtlTab('فاتورة صرف'),
                                 _rtlTab('التصفية والأرصدة'),
+                                _rtlTab('المخزون والمواد الخام'),
+                                _rtlTab('المشتريات والموردين'),
+                                _rtlTab('الأرباح والخسائر'),
                               ],
                             ),
                           ),
@@ -749,6 +830,18 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                                 _branchesTab(),
                                 _dispatchTab(),
                                 _settlementTab(),
+                                CentralKitchenInventoryTab(
+                                  state: _state!,
+                                  restaurantId: _restaurantId,
+                                  onState: _applyState,
+                                  onOpenPurchases: _openPurchasesTab,
+                                ),
+                                CentralKitchenPurchasesTab(
+                                  state: _state!,
+                                  restaurantId: _restaurantId,
+                                  onState: _applyState,
+                                ),
+                                CentralKitchenPnLTab(restaurantId: _restaurantId),
                               ],
                             ),
                           ),
@@ -778,7 +871,8 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
         ...products.map(
           (product) => _cardCopyActionRow(
             title: product.name,
-            subtitle: '${product.unitPrice.toStringAsFixed(3)} د.ك',
+            subtitle:
+                'صرف ${product.unitPrice.toStringAsFixed(3)} د.ك · تكلفة ${product.unitCost.toStringAsFixed(3)} · هامش ${product.marginPct.toStringAsFixed(1)}%',
             action: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
