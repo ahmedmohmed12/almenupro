@@ -2,19 +2,14 @@ import 'package:flutter/material.dart';
 import '../../../models/central_kitchen.dart';
 import '../../../services/api_service.dart';
 import '../../../theme/app_theme.dart';
+import '../inventory/inventory_theme.dart';
+import 'central_kitchen_inventory_forms.dart';
 
 const _ckBurgundy = AppTheme.brandMaroon;
 const _ckGold = AppTheme.brandOrange;
 
 String _isoDate(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
-class _PurchaseLineDraft {
-  _PurchaseLineDraft(this.rawId, this.qty, this.cost);
-  String? rawId;
-  final TextEditingController qty;
-  final TextEditingController cost;
-}
 
 class CentralKitchenInventoryTab extends StatelessWidget {
   const CentralKitchenInventoryTab({
@@ -31,56 +26,12 @@ class CentralKitchenInventoryTab extends StatelessWidget {
   final VoidCallback onOpenPurchases;
 
   Future<void> _editRaw(BuildContext context, [CentralKitchenRawMaterial? raw]) async {
-    final name = TextEditingController(text: raw?.name ?? '');
-    final unit = TextEditingController(text: raw?.unit ?? 'كجم');
-    final qty = TextEditingController(text: raw?.currentQty.toString() ?? '0');
-    final cost = TextEditingController(text: raw?.unitCost.toStringAsFixed(3) ?? '0');
-    final min = TextEditingController(text: raw?.minStock.toString() ?? '0');
-    final ok = await showDialog<bool>(
+    await showCentralKitchenRawMaterialDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(raw == null ? 'مادة خام جديدة' : 'تعديل مادة خام'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم')),
-              TextField(controller: unit, decoration: const InputDecoration(labelText: 'الوحدة')),
-              TextField(
-                controller: qty,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'الرصيد الحالي'),
-              ),
-              TextField(
-                controller: cost,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'تكلفة الوحدة (د.ك)'),
-              ),
-              TextField(
-                controller: min,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'الحد الأدنى / التنبيه'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
-        ],
-      ),
-    );
-    if (ok != true || name.text.trim().isEmpty) return;
-    final next = await ApiService.instance.saveCentralKitchenRawMaterial(
       restaurantId: restaurantId,
-      id: raw?.id,
-      name: name.text.trim(),
-      unit: unit.text.trim(),
-      currentQty: double.tryParse(qty.text.replaceAll(',', '.')) ?? 0,
-      unitCost: double.tryParse(cost.text.replaceAll(',', '.')) ?? 0,
-      minStock: double.tryParse(min.text.replaceAll(',', '.')) ?? 0,
+      existing: raw,
+      onState: onState,
     );
-    onState(next);
   }
 
   @override
@@ -112,8 +63,12 @@ class CentralKitchenInventoryTab extends StatelessWidget {
           alignment: AlignmentDirectional.centerStart,
           child: FilledButton.icon(
             onPressed: () => _editRaw(context),
-            icon: const Icon(Icons.add),
-            label: const Text('مادة خام'),
+            style: FilledButton.styleFrom(
+              backgroundColor: InventoryTheme.accent,
+              foregroundColor: Colors.black87,
+            ),
+            icon: const Icon(Icons.egg_alt_outlined),
+            label: const Text('إضافة مادة خام'),
           ),
         ),
         const SizedBox(height: 12),
@@ -129,7 +84,8 @@ class CentralKitchenInventoryTab extends StatelessWidget {
             child: ListTile(
               title: Text(r.name),
               subtitle: Text(
-                'رصيد ${r.currentQty} ${r.unit} · تكلفة ${r.unitCost.toStringAsFixed(3)} د.ك · حد ${r.minStock}',
+                'RAW • ${r.unit} • تكلفة ${r.unitCost.toStringAsFixed(3)} د.ك'
+                '${r.minStock > 0 ? ' • حد شراء ${r.minStock}' : ''}',
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -138,6 +94,10 @@ class CentralKitchenInventoryTab extends StatelessWidget {
                     const Text('خلصت', style: TextStyle(color: Color(0xFFB91C1C), fontWeight: FontWeight.w800))
                   else if (lowStock)
                     const Text('قربت تخلص', style: TextStyle(color: Color(0xFFB45309), fontWeight: FontWeight.w700)),
+                  Text(
+                    '${r.currentQty}',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
                   IconButton(
                     onPressed: () => _editRaw(context, r),
                     icon: const Icon(Icons.edit_outlined),
@@ -165,39 +125,12 @@ class CentralKitchenPurchasesTab extends StatelessWidget {
   final ValueChanged<CentralKitchenState> onState;
 
   Future<void> _supplierForm(BuildContext context, {CentralKitchenSupplier? supplier}) async {
-    final name = TextEditingController(text: supplier?.name ?? '');
-    final phone = TextEditingController(text: supplier?.phone ?? '');
-    final notes = TextEditingController(text: supplier?.notes ?? '');
-    final ok = await showDialog<bool>(
+    await showCentralKitchenSupplierFormDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(supplier == null ? '+ مورد جديد' : 'تعديل المورد'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم المورد')),
-            TextField(controller: phone, decoration: const InputDecoration(labelText: 'الهاتف')),
-            TextField(controller: notes, decoration: const InputDecoration(labelText: 'ملاحظات')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: _ckBurgundy),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || name.text.trim().isEmpty) return;
-    onState(await ApiService.instance.saveCentralKitchenSupplier(
       restaurantId: restaurantId,
-      id: supplier?.id,
-      name: name.text.trim(),
-      phone: phone.text.trim(),
-      notes: notes.text.trim(),
-    ));
+      existing: supplier,
+      onState: onState,
+    );
   }
 
   Future<void> _deleteSupplier(BuildContext context, CentralKitchenSupplier supplier) async {
@@ -223,257 +156,241 @@ class CentralKitchenPurchasesTab extends StatelessWidget {
     ));
   }
 
-  Future<void> _purchaseInvoice(BuildContext context) async {
-    if (state.suppliers.isEmpty || state.rawMaterials.isEmpty) {
+  Future<void> _purchaseInvoice(
+    BuildContext context, {
+    List<CentralKitchenPurchaseLineSeed>? seedLines,
+  }) async {
+  if (state.rawMaterials.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('أضف مورداً ومادة خاماً أولاً')),
+        const SnackBar(content: Text('لا توجد مواد خام لإضافتها للفاتورة')),
       );
       return;
     }
-    var supplierId = state.suppliers.first.id;
-    var paymentStatus = 'full';
-    final paidCtrl = TextEditingController();
-    final lines = <_PurchaseLineDraft>[
-      _PurchaseLineDraft(
-        state.rawMaterials.first.id,
-        TextEditingController(text: '1'),
-        TextEditingController(text: '0'),
-      ),
-    ];
-
-    final ok = await showModalBottomSheet<bool>(
+    final ok = await showCentralKitchenPurchaseInvoiceSheet(
       context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) {
-          double total = 0;
-          for (final line in lines) {
-            final q = double.tryParse(line.qty.text.replaceAll(',', '.')) ?? 0;
-            final c = double.tryParse(line.cost.text.replaceAll(',', '.')) ?? 0;
-            total += q * c;
-          }
-          return Padding(
-            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom, left: 16, right: 16, top: 16),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text('فاتورة شراء', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-                  DropdownButtonFormField<String>(
-                    value: supplierId,
-                    items: state.suppliers
-                        .map((s) => DropdownMenuItem(value: s.id, child: Text(s.name)))
-                        .toList(),
-                    onChanged: (v) => setLocal(() => supplierId = v ?? supplierId),
-                    decoration: const InputDecoration(labelText: 'المورد', border: OutlineInputBorder()),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      await _supplierForm(context);
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    },
-                    icon: const Icon(Icons.add),
-                    label: const Text('+ مورد جديد'),
-                  ),
-                  ...lines.asMap().entries.map((e) {
-                    final line = e.value;
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            value: line.rawId,
-                            items: state.rawMaterials
-                                .map((r) => DropdownMenuItem(value: r.id, child: Text(r.name)))
-                                .toList(),
-                            onChanged: (v) => line.rawId = v,
-                            decoration: const InputDecoration(labelText: 'مادة'),
-                          ),
-                        ),
-                        Expanded(
-                          child: TextField(
-                            controller: line.qty,
-                            decoration: const InputDecoration(labelText: 'الكمية'),
-                            onChanged: (_) => setLocal(() {}),
-                          ),
-                        ),
-                        Expanded(
-                          child: TextField(
-                            controller: line.cost,
-                            decoration: const InputDecoration(labelText: 'سعر'),
-                            onChanged: (_) => setLocal(() {}),
-                          ),
-                        ),
-                      ],
-                    );
-                  }),
-                  Text('الإجمالي: ${total.toStringAsFixed(3)} د.ك', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  DropdownButtonFormField<String>(
-                    value: paymentStatus,
-                    items: const [
-                      DropdownMenuItem(value: 'full', child: Text('مدفوعة بالكامل')),
-                      DropdownMenuItem(value: 'deferred', child: Text('آجل / دفعة جزئية')),
-                    ],
-                    onChanged: (v) => setLocal(() => paymentStatus = v ?? 'full'),
-                    decoration: const InputDecoration(labelText: 'حالة الفاتورة', border: OutlineInputBorder()),
-                  ),
-                  if (paymentStatus == 'deferred')
-                    TextField(
-                      controller: paidCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(
-                        labelText: 'المبلغ المدفوع الآن',
-                        hintText: '0 — ${total.toStringAsFixed(3)}',
-                      ),
-                      onChanged: (_) => setLocal(() {}),
-                    ),
-                  if (paymentStatus == 'deferred')
-                    Text(
-                      'المتبقي: ${(total - (double.tryParse(paidCtrl.text.replaceAll(',', '.')) ?? 0).clamp(0, total)).toStringAsFixed(3)} د.ك',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: _ckBurgundy),
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: const Text('حفظ واعتماد'),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-    if (ok != true) return;
-    double total = 0;
-    final apiLines = <Map<String, dynamic>>[];
-    for (final line in lines) {
-      if (line.rawId == null) continue;
-      final q = double.tryParse(line.qty.text.replaceAll(',', '.')) ?? 0;
-      final c = double.tryParse(line.cost.text.replaceAll(',', '.')) ?? 0;
-      if (q <= 0) continue;
-      total += q * c;
-      apiLines.add({'rawMaterialId': line.rawId, 'qty': q, 'unitCost': c});
-    }
-    if (apiLines.isEmpty) return;
-    var mode = 'full';
-    double? paid;
-    if (paymentStatus == 'deferred') {
-      paid = paidCtrl.text.trim().isEmpty ? 0 : double.tryParse(paidCtrl.text.replaceAll(',', '.')) ?? 0;
-      mode = (paid) > 0.0005 ? 'partial' : 'credit';
-    }
-    onState(await ApiService.instance.createCentralKitchenPurchase(
       restaurantId: restaurantId,
-      body: {
-        'supplierId': supplierId,
-        'lines': apiLines,
-        'paymentMode': mode,
-        if (paymentStatus == 'deferred') 'amountPaid': paid ?? 0,
-      },
-    ));
+      state: state,
+      onState: onState,
+      seedLines: seedLines,
+    );
+    if (ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم اعتماد فاتورة الشراء وتحديث المخزون والتكلفة')),
+      );
+    }
   }
 
-  Future<void> _paySupplier(
-    BuildContext context,
-    CentralKitchenSupplier s, {
-    bool full = false,
-  }) async {
-    if (full) {
-      onState(await ApiService.instance.payCentralKitchenSupplier(
-        restaurantId: restaurantId,
-        supplierId: s.id,
-        amount: s.remaining,
-        note: 'تسوية كاملة',
-      ));
-      return;
-    }
-    final amount = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('دفعة — ${s.name}'),
-        content: TextField(
-          controller: amount,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(labelText: 'المبلغ (متبقي ${s.remaining.toStringAsFixed(3)})'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: _ckBurgundy),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('تسجيل'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    final pay = double.tryParse(amount.text.replaceAll(',', '.'));
-    if (pay == null || pay <= 0) return;
-    onState(await ApiService.instance.payCentralKitchenSupplier(
-      restaurantId: restaurantId,
-      supplierId: s.id,
-      amount: pay,
-    ));
-  }
+  List<CentralKitchenRawMaterial> get _shortageMaterials => state.rawMaterials
+      .where((r) => r.minStock > 0 && r.currentQty <= r.minStock)
+      .toList();
 
   @override
   Widget build(BuildContext context) {
+    final shortages = _shortageMaterials;
+    final sortedPurchases = [...state.purchases];
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          color: const Color(0xFFFFF7ED),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'النواقص الجاهزة للشراء',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  shortages.isEmpty
+                      ? 'لا توجد مواد عند الحد الأدنى حالياً.'
+                      : '${shortages.length} مادة تحتاج تعبئة مخزون',
+                  style: const TextStyle(color: Color(0xFF64748B)),
+                ),
+                const SizedBox(height: 10),
+                if (shortages.isNotEmpty)
+                  ...shortages.take(8).map(
+                        (r) => ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(r.name),
+                          subtitle: Text(
+                            'المتوفر: ${r.currentQty.toStringAsFixed(3)} · الحد: ${r.minStock.toStringAsFixed(3)}',
+                          ),
+                        ),
+                      ),
+                const SizedBox(height: 4),
+                FilledButton.icon(
+                  onPressed: shortages.isEmpty
+                      ? null
+                      : () {
+                          final seeds = shortages
+                              .map(
+                                (r) {
+                                  final suggest =
+                                      (r.minStock - r.currentQty).clamp(1.0, r.minStock * 2);
+                                  return CentralKitchenPurchaseLineSeed(
+                                    rawMaterialId: r.id,
+                                    qty: suggest.toStringAsFixed(
+                                      suggest == suggest.roundToDouble() ? 0 : 3,
+                                    ),
+                                    cost: r.unitCost > 0 ? r.unitCost.toStringAsFixed(3) : '0',
+                                  );
+                                },
+                              )
+                              .toList();
+                          _purchaseInvoice(context, seedLines: seeds);
+                        },
+                  icon: const Icon(Icons.playlist_add),
+                  label: const Text('إنشاء فاتورة من النواقص'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
         Row(
           children: [
-            FilledButton.icon(
-              onPressed: () => _purchaseInvoice(context),
-              icon: const Icon(Icons.receipt_long),
-              label: const Text('فاتورة شراء'),
+            const Expanded(
+              child: Text(
+                'الموردون',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+              ),
             ),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
+            FilledButton.icon(
               onPressed: () => _supplierForm(context),
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('+ مورد جديد'),
+              style: FilledButton.styleFrom(backgroundColor: InventoryTheme.burgundy),
+              icon: const Icon(Icons.person_add_alt_1, size: 18),
+              label: const Text('إضافة مورد'),
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        const Text('الموردون', style: TextStyle(fontWeight: FontWeight.w800, color: _ckBurgundy)),
-        ...state.suppliers.map(
-          (s) => Card(
-            child: ListTile(
-              title: Text(s.name),
-              subtitle: Text(
-                'مشتريات ${s.purchases.toStringAsFixed(3)} · مدفوع ${s.paid.toStringAsFixed(3)} · متبقي ${s.remaining.toStringAsFixed(3)} د.ك',
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
+        const SizedBox(height: 8),
+        if (state.suppliers.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (s.remaining > 0.0005) ...[
-                    TextButton(
-                      onPressed: () => _paySupplier(context, s, full: true),
-                      child: const Text('تسوية'),
-                    ),
-                    TextButton(
-                      onPressed: () => _paySupplier(context, s),
-                      child: const Text('دفعة'),
-                    ),
-                  ],
-                  IconButton(
-                    tooltip: 'تعديل',
-                    onPressed: () => _supplierForm(context, supplier: s),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                  IconButton(
-                    tooltip: 'حذف',
-                    onPressed: () => _deleteSupplier(context, s),
-                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                  const Text('لا يوجد موردون بعد. أضف مورداً لربط فواتير الشراء والسداد.'),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: () => _supplierForm(context),
+                    style: FilledButton.styleFrom(backgroundColor: InventoryTheme.burgundy),
+                    icon: const Icon(Icons.person_add_alt_1),
+                    label: const Text('إضافة مورد'),
                   ),
                 ],
               ),
             ),
+          )
+        else
+          ...state.suppliers.map(
+            (s) {
+              final due = s.remaining;
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  s.name,
+                                  style: const TextStyle(fontWeight: FontWeight.w800),
+                                ),
+                                if (s.phone.isNotEmpty) Text(s.phone),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'تعديل',
+                            icon: const Icon(Icons.edit_outlined),
+                            onPressed: () => _supplierForm(context, supplier: s),
+                          ),
+                          IconButton(
+                            tooltip: 'حذف',
+                            icon: const Icon(Icons.delete_outline, color: Colors.red),
+                            onPressed: () => _deleteSupplier(context, s),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        'مشتريات: ${s.purchases.toStringAsFixed(3)} · مدفوع: ${s.paid.toStringAsFixed(3)} · متبقي: ${due.toStringAsFixed(3)} د.ك',
+                        style: TextStyle(
+                          fontWeight: due > 0.0005 ? FontWeight.w700 : FontWeight.w500,
+                          color: due > 0.0005
+                              ? const Color(0xFFB45309)
+                              : const Color(0xFF64748B),
+                        ),
+                      ),
+                      if (due > 0.0005)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            onPressed: () => showCentralKitchenSupplierPaymentDialog(
+                              context: context,
+                              restaurantId: restaurantId,
+                              supplier: s,
+                              onState: onState,
+                            ),
+                            icon: const Icon(Icons.payments_outlined, size: 18),
+                            label: const Text('تسجيل دفعة / تسوية'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'فواتير الشراء',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: () => _purchaseInvoice(context),
+              icon: const Icon(Icons.receipt_long),
+              label: const Text('فاتورة جديدة'),
+            ),
+          ],
         ),
+        const SizedBox(height: 8),
+        if (sortedPurchases.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('لا توجد فواتير شراء مسجّلة بعد.'),
+            ),
+          )
+        else
+          ...sortedPurchases.take(30).map((row) {
+            final due = row.amountDue;
+            return Card(
+              child: ListTile(
+                title: Text('${row.supplierName} — ${row.totalWithTax.toStringAsFixed(3)} د.ك'),
+                subtitle: Text(
+                  '${row.purchaseDate} · ${row.lineCount} بند · معتمدة'
+                  '${due > 0.0005 ? ' · متبقي ${due.toStringAsFixed(3)} د.ك' : ''}',
+                ),
+                leading: const Icon(Icons.check_circle, color: Colors.green),
+              ),
+            );
+          }),
       ],
     );
   }

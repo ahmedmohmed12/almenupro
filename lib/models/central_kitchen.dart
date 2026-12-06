@@ -84,6 +84,39 @@ class CentralKitchenRawMaterial {
   }
 }
 
+class CentralKitchenPurchase {
+  const CentralKitchenPurchase({
+    required this.id,
+    required this.supplierName,
+    required this.totalWithTax,
+    required this.purchaseDate,
+    this.amountDue = 0,
+    this.lineCount = 0,
+  });
+
+  final String id;
+  final String supplierName;
+  final double totalWithTax;
+  final String purchaseDate;
+  final double amountDue;
+  final int lineCount;
+
+  factory CentralKitchenPurchase.fromJson(Map<String, dynamic> json) {
+    final lines = json['lines'] as List<dynamic>? ?? [];
+    return CentralKitchenPurchase(
+      id: json['id']?.toString() ?? '',
+      supplierName:
+          json['supplierName']?.toString() ?? json['vendorName']?.toString() ?? 'مورد',
+      totalWithTax: (json['totalWithTax'] as num?)?.toDouble() ??
+          (json['subtotal'] as num?)?.toDouble() ??
+          0,
+      purchaseDate: json['purchaseDate']?.toString() ?? json['createdAt']?.toString() ?? '',
+      amountDue: (json['amountDue'] as num?)?.toDouble() ?? 0,
+      lineCount: lines.length,
+    );
+  }
+}
+
 class CentralKitchenSupplier {
   const CentralKitchenSupplier({
     required this.id,
@@ -323,6 +356,7 @@ class CentralKitchenState {
     required this.openTotal,
     this.rawMaterials = const [],
     this.suppliers = const [],
+    this.purchases = const [],
     this.operatingExpenses = const [],
     this.stockAlertCount = 0,
   });
@@ -334,6 +368,7 @@ class CentralKitchenState {
   final double openTotal;
   final List<CentralKitchenRawMaterial> rawMaterials;
   final List<CentralKitchenSupplier> suppliers;
+  final List<CentralKitchenPurchase> purchases;
   final List<CentralKitchenOperatingExpense> operatingExpenses;
   final int stockAlertCount;
 
@@ -357,6 +392,7 @@ class CentralKitchenState {
       openTotal: (json['openTotal'] as num?)?.toDouble() ?? 0,
       rawMaterials: mapList('rawMaterials', CentralKitchenRawMaterial.fromJson),
       suppliers: mapList('suppliers', CentralKitchenSupplier.fromJson),
+      purchases: mapList('purchases', CentralKitchenPurchase.fromJson),
       operatingExpenses: mapList('operatingExpenses', CentralKitchenOperatingExpense.fromJson),
       stockAlertCount: alertCount,
     );
