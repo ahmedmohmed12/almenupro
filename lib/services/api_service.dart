@@ -3405,7 +3405,15 @@ class ApiService {
     required double currentQty,
     required double unitCost,
     required double minStock,
+    String category = 'خام',
+    String itemType = 'RAW',
+    String? storageUom,
+    String? recipeUom,
+    double? storageToRecipeFactor,
+    List<Map<String, dynamic>>? purchasingUnits,
+    String? unitPresetId,
   }) async {
+    final storage = storageUom ?? unit;
     final response = await http
         .post(
           _uri('/central-kitchen/raw-materials', _restaurantQuery(restaurantId: restaurantId)),
@@ -3413,10 +3421,19 @@ class ApiService {
           body: jsonEncode({
             if (id != null && id.isNotEmpty) 'id': id,
             'name': name,
-            'unit': unit,
+            'unit': storage,
+            'storageUom': storage,
+            'recipeUom': recipeUom ?? storage,
+            'category': category,
+            'itemType': itemType,
+            if (storageToRecipeFactor != null) 'storageToRecipeFactor': storageToRecipeFactor,
             'currentQty': currentQty,
             'unitCost': unitCost,
             'minStock': minStock,
+            'minStockAlert': minStock,
+            if (purchasingUnits != null && purchasingUnits.isNotEmpty)
+              'purchasingUnits': purchasingUnits,
+            if (unitPresetId != null && unitPresetId.isNotEmpty) 'unitPresetId': unitPresetId,
           }),
         )
         .timeout(_fetchTimeout);

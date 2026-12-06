@@ -7,6 +7,7 @@ import '../../services/api_service.dart';
 import '../../services/pos_print_service.dart';
 import '../../services/super_admin_scope_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/inventory_uom.dart';
 import 'admin_breakpoints.dart';
 import 'admin_responsive_layout.dart';
 import 'central_kitchen/admin_central_kitchen_ops_tabs.dart';
@@ -143,6 +144,13 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                     child: Text('مكونات الوصفة (للوحدة)', style: TextStyle(fontWeight: FontWeight.w700)),
                   ),
                   ...recipeLines.map((line) {
+                    final selected = raws.cast<CentralKitchenRawMaterial?>().firstWhere(
+                          (r) => r!.id == line.rawId,
+                          orElse: () => null,
+                        );
+                    final uomLabel = selected != null
+                        ? InventoryUom.labelAr(selected.recipeUom)
+                        : 'وحدة وصفة';
                     return Row(
                       children: [
                         Expanded(
@@ -162,7 +170,7 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                           child: TextField(
                             controller: line.qty,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'كمية'),
+                            decoration: InputDecoration(labelText: 'كمية / $uomLabel'),
                           ),
                         ),
                       ],

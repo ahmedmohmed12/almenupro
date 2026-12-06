@@ -3,7 +3,58 @@ import 'package:flutter/services.dart';
 
 import '../../../models/central_kitchen.dart';
 import '../../../services/api_service.dart';
+import '../../../utils/inventory_uom.dart';
+import '../../inventory/purchase_line_uom_fields.dart';
 import '../inventory/inventory_theme.dart';
+
+const _ckUomChoices = [
+  ('g', 'غرام (g)'),
+  ('kg', 'كيلو (kg)'),
+  ('ml', 'مل (ml)'),
+  ('l', 'لتر (l)'),
+  ('piece', 'حبة'),
+  ('bunch', 'ربطة'),
+  ('portion', 'حصة'),
+  ('unit', 'وحدة'),
+];
+
+String _formatMin(double? value) {
+  if (value == null || value <= 0) return '';
+  if (value == value.roundToDouble()) return value.toStringAsFixed(0);
+  return value.toStringAsFixed(3);
+}
+
+double? _parseMin(String raw) {
+  final trimmed = raw.trim().replaceAll(',', '.');
+  if (trimmed.isEmpty) return null;
+  final parsed = double.tryParse(trimmed);
+  if (parsed == null || parsed < 0) return null;
+  return parsed;
+}
+
+Widget _conversionPreview({
+  required String storageUom,
+  required String recipeUom,
+  required double factor,
+}) {
+  if (factor <= 0) return const SizedBox.shrink();
+  final storageLabel = InventoryUom.labelAr(storageUom);
+  final recipeLabel = InventoryUom.labelAr(recipeUom);
+  final exampleStorage = factor >= 1 ? 1.0 : factor;
+  final exampleRecipe = exampleStorage * factor;
+  return Container(
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: const Color(0xFFE8F5E9),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Text(
+      'مثال حي: $exampleStorage $storageLabel = ${exampleRecipe.toStringAsFixed(exampleRecipe == exampleRecipe.roundToDouble() ? 0 : 2)} $recipeLabel '
+      '(معامل ${factor == factor.roundToDouble() ? factor.toStringAsFixed(0) : factor.toStringAsFixed(3)})',
+      style: const TextStyle(fontSize: 12),
+    ),
+  );
+}
 
 class CentralKitchenPurchaseLineSeed {
   const CentralKitchenPurchaseLineSeed({
@@ -25,108 +76,228 @@ Future<bool> showCentralKitchenRawMaterialDialog({
 }) async {
   final editing = existing != null;
   final nameCtrl = TextEditingController(text: existing?.name ?? '');
-  final unitCtrl = TextEditingController(text: existing?.unit ?? 'كجم');
+  final categoryCtrl = TextEditingController(text: existing?.category ?? 'خام');
+  const itemType = 'RAW';
   final qtyCtrl = TextEditingController(
     text: existing != null ? existing.currentQty.toString() : '0',
   );
   final costCtrl = TextEditingController(
-    text: existing != null ? existing.unitCost.toStringAsFixed(3) : '0',
+    text: existing != null && existing.unitCost > 0
+        ? existing.unitCost.toStringAsFixed(3)
+        : '',
   );
-  final minCtrl = TextEditingController(
-    text: existing != null ? existing.minStock.toString() : '0',
-  );
+  final minCtrl = TextEditingController(text: _formatMin(existing?.minStock));
+  var recipeUom = existing?.recipeUom ?? 'g';
+  var storageUom = existing?.storageUom ?? 'kg';
+  var factor = existing?.storageToRecipeFactor ?? 1000.0;
+  String? unitPresetId = existing?.unitPresetId;
+  var purchasingUnits = existing != null
+      ? List<Map<String, dynamic>>.from(existing.purchasingUnits)
+      : <Map<String, dynamic>>[];
 
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(editing ? 'تعديل مادة' : 'إضافة مادة خام (RAW)'),
-      content: SizedBox(
-        width: 440,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                textDirection: TextDirection.rtl,
-                decoration: const InputDecoration(
-                  labelText: 'الاسم *',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: unitCtrl,
-                textDirection: TextDirection.rtl,
-                decoration: const InputDecoration(
-                  labelText: 'الوحدة',
-                  border: OutlineInputBorder(),
-                  helperText: 'مثل: كجم، لتر، علبة',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: qtyCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialogState) {
+        return AlertDialog(
+          title: Text(editing ? 'تعديل مادة خام' : 'إضافة مادة خام (RAW)'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    textDirection: TextDirection.rtl,
+                    decoration: const InputDecoration(
+                      labelText: 'الاسم *',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: categoryCtrl,
+                    textDirection: TextDirection.rtl,
+                    decoration: const InputDecoration(
+                      labelText: 'التصنيف',
+                      border: OutlineInputBorder(),
+                      helperText: 'مثل: خام، مواد جافة، ألبان، تغليف',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'النوع',
+                      border: OutlineInputBorder(),
+                    ),
+                    child: Text(itemType, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: qtyCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
+                    ],
+                    decoration: InputDecoration(
+                      labelText: 'الرصيد الافتتاحي (وحدة التخزين)',
+                      border: const OutlineInputBorder(),
+                      helperText: InventoryUom.labelAr(storageUom),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: costCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
+                    ],
+                    decoration: InputDecoration(
+                      labelText: 'التكلفة المبدئية للوحدة (د.ك) — اختياري',
+                      border: const OutlineInputBorder(),
+                      helperText:
+                          'يُحدَّث تلقائياً بمتوسط التكلفة المرجح (AVCO) عند كل فاتورة شراء',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String?>(
+                    value: kInventoryUnitPresets.containsKey(unitPresetId) ? unitPresetId : null,
+                    decoration: const InputDecoration(
+                      labelText: 'قالب وحدات سريع (Foodics)',
+                      border: OutlineInputBorder(),
+                      helperText: 'وحدة التخزين = أساس الجرد والشراء',
+                    ),
+                    items: [
+                      const DropdownMenuItem(value: null, child: Text('بدون قالب — يدوي')),
+                      ...kInventoryUnitPresets.entries.map(
+                        (e) => DropdownMenuItem(
+                          value: e.key,
+                          child: Text(e.value['labelAr'] as String),
+                        ),
+                      ),
+                    ],
+                    onChanged: (v) => setDialogState(() {
+                      unitPresetId = v;
+                      if (v != null && kInventoryUnitPresets.containsKey(v)) {
+                        final preset = kInventoryUnitPresets[v]!;
+                        recipeUom = preset['recipeUom'] as String;
+                        storageUom = preset['storageUom'] as String;
+                        factor = (preset['storageToRecipeFactor'] as num).toDouble();
+                        purchasingUnits = (preset['purchasingUnits'] as List)
+                            .map((u) => Map<String, dynamic>.from(u as Map))
+                            .toList();
+                      }
+                    }),
+                  ),
+                  if (purchasingUnits.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'وحدات الشراء → أساس ${InventoryUom.labelAr(storageUom)}',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                    ...purchasingUnits.map(
+                      (u) => Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          '• ${u['name']} = ${u['factorToStorage']} ${InventoryUom.labelAr(storageUom)}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: _ckUomChoices.any((e) => e.$1 == recipeUom) ? recipeUom : 'g',
+                    decoration: const InputDecoration(
+                      labelText: 'وحدة الوصفة الأساس',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _ckUomChoices
+                        .map((e) => DropdownMenuItem(value: e.$1, child: Text(e.$2)))
+                        .toList(),
+                    onChanged: (v) => setDialogState(() => recipeUom = v ?? recipeUom),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: _ckUomChoices.any((e) => e.$1 == storageUom) ? storageUom : 'kg',
+                    decoration: const InputDecoration(
+                      labelText: 'وحدة التخزين (= أساس الجرد والمشتريات)',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _ckUomChoices
+                        .map((e) => DropdownMenuItem(value: e.$1, child: Text(e.$2)))
+                        .toList(),
+                    onChanged: (v) => setDialogState(() => storageUom = v ?? storageUom),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    initialValue: factor.toString(),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'معامل التخزين → الوصفة',
+                      border: OutlineInputBorder(),
+                      helperText: 'مثال: 1 كغ = 1000 غ → المعامل 1000',
+                    ),
+                    onChanged: (v) => setDialogState(() => factor = double.tryParse(v) ?? factor),
+                  ),
+                  const SizedBox(height: 8),
+                  _conversionPreview(
+                    storageUom: storageUom,
+                    recipeUom: recipeUom,
+                    factor: factor,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: minCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
+                    ],
+                    decoration: InputDecoration(
+                      labelText: 'الحد الأدنى للتنبيه',
+                      border: const OutlineInputBorder(),
+                      helperText:
+                          'بوحدة التخزين (${InventoryUom.labelAr(storageUom)}) — تنبيه «قربت تخلص» و«خلصت»',
+                    ),
+                  ),
                 ],
-                decoration: const InputDecoration(
-                  labelText: 'الرصيد الحالي',
-                  border: OutlineInputBorder(),
-                ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: costCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
-                ],
-                decoration: const InputDecoration(
-                  labelText: 'تكلفة الوحدة (د.ك)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: minCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
-                ],
-                decoration: InputDecoration(
-                  labelText: 'الحد الأدنى للشراء',
-                  border: const OutlineInputBorder(),
-                  helperText:
-                      'يُستخدم لتنبيه «قربت تخلص» و«خلصت» (${unitCtrl.text.isEmpty ? 'وحدة' : unitCtrl.text})',
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          style: FilledButton.styleFrom(backgroundColor: InventoryTheme.burgundy),
-          child: Text(editing ? 'حفظ التعديل' : 'حفظ'),
-        ),
-      ],
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: FilledButton.styleFrom(backgroundColor: InventoryTheme.burgundy),
+              child: Text(editing ? 'حفظ التعديل' : 'حفظ'),
+            ),
+          ],
+        );
+      },
     ),
   );
   if (ok != true || nameCtrl.text.trim().isEmpty) return false;
   try {
+    final initialCost = costCtrl.text.trim().isEmpty
+        ? (existing?.unitCost ?? 0)
+        : (double.tryParse(costCtrl.text.replaceAll(',', '.')) ?? 0);
     final next = await ApiService.instance.saveCentralKitchenRawMaterial(
       restaurantId: restaurantId,
       id: existing?.id,
       name: nameCtrl.text.trim(),
-      unit: unitCtrl.text.trim().isEmpty ? 'وحدة' : unitCtrl.text.trim(),
+      unit: storageUom,
+      storageUom: storageUom,
+      recipeUom: recipeUom,
+      category: categoryCtrl.text.trim().isEmpty ? 'خام' : categoryCtrl.text.trim(),
+      itemType: itemType,
+      storageToRecipeFactor: factor,
+      purchasingUnits: purchasingUnits,
+      unitPresetId: unitPresetId,
       currentQty: double.tryParse(qtyCtrl.text.replaceAll(',', '.')) ?? 0,
-      unitCost: double.tryParse(costCtrl.text.replaceAll(',', '.')) ?? 0,
-      minStock: double.tryParse(minCtrl.text.replaceAll(',', '.')) ?? 0,
+      unitCost: initialCost,
+      minStock: _parseMin(minCtrl.text) ?? 0,
     );
     onState(next);
     return true;
@@ -452,6 +623,9 @@ Future<bool> showCentralKitchenPurchaseInvoiceSheet({
                                         line.costController.text.replaceAll(',', '.'),
                                       ) ??
                                       0,
+                                  if (line.purchaseUnitId != null &&
+                                      line.purchaseUnitId!.isNotEmpty)
+                                    'purchaseUnitId': line.purchaseUnitId,
                                 });
                               }
                               if (bodyLines.isEmpty) {
@@ -542,6 +716,7 @@ class _CkLineState {
       : qtyController = TextEditingController(text: '1'),
         costController = TextEditingController(text: '0');
   String? rawId;
+  String? purchaseUnitId;
   final TextEditingController qtyController;
   final TextEditingController costController;
   var _rebuildAttached = false;
@@ -559,8 +734,17 @@ List<Widget> _ckLineEditors(
   List<CentralKitchenRawMaterial> materials,
   void Function(void Function()) setLocal,
 ) {
+  CentralKitchenRawMaterial? rawById(String? id) {
+    if (id == null) return null;
+    for (final r in materials) {
+      if (r.id == id) return r;
+    }
+    return null;
+  }
+
   return List.generate(lines.length, (i) {
     final line = lines[i];
+    final item = rawById(line.rawId)?.toInventoryItemMap();
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
@@ -576,31 +760,17 @@ List<Widget> _ckLineEditors(
               items: materials
                   .map((r) => DropdownMenuItem(value: r.id, child: Text(r.name)))
                   .toList(),
-              onChanged: (v) => setLocal(() => line.rawId = v),
+              onChanged: (v) => setLocal(() {
+                line.rawId = v;
+                line.purchaseUnitId = null;
+              }),
             ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: line.qtyController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
-              ],
-              decoration: const InputDecoration(
-                labelText: 'الكمية',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: line.costController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
-              ],
-              decoration: const InputDecoration(
-                labelText: 'سعر الوحدة (د.ك)',
-                border: OutlineInputBorder(),
-              ),
+            PurchaseLineUomFields(
+              item: item,
+              qtyController: line.qtyController,
+              costController: line.costController,
+              purchaseUnitId: line.purchaseUnitId,
+              onPurchaseUnitChanged: (v) => line.purchaseUnitId = v,
             ),
             Align(
               alignment: Alignment.centerLeft,

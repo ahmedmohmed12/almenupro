@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../models/central_kitchen.dart';
 import '../../../services/api_service.dart';
 import '../../../theme/app_theme.dart';
+import '../../../utils/inventory_uom.dart';
 import '../inventory/inventory_theme.dart';
 import 'central_kitchen_inventory_forms.dart';
 
@@ -84,8 +85,10 @@ class CentralKitchenInventoryTab extends StatelessWidget {
             child: ListTile(
               title: Text(r.name),
               subtitle: Text(
-                'RAW • ${r.unit} • تكلفة ${r.unitCost.toStringAsFixed(3)} د.ك'
-                '${r.minStock > 0 ? ' • حد شراء ${r.minStock}' : ''}',
+                '${r.category} • RAW • ${InventoryUom.labelAr(r.storageUom)} → وصفة ${InventoryUom.labelAr(r.recipeUom)} '
+                '• معامل ${r.storageToRecipeFactor == r.storageToRecipeFactor.roundToDouble() ? r.storageToRecipeFactor.toStringAsFixed(0) : r.storageToRecipeFactor.toStringAsFixed(3)} '
+                '• AVCO ${r.unitCost.toStringAsFixed(3)}'
+                '${r.minStock > 0 ? ' • حد تنبيه ${r.minStock}' : ''}',
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,

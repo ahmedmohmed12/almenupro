@@ -63,6 +63,13 @@ class CentralKitchenRawMaterial {
     required this.currentQty,
     required this.unitCost,
     required this.minStock,
+    this.category = 'خام',
+    this.itemType = 'RAW',
+    this.storageUom = 'kg',
+    this.recipeUom = 'g',
+    this.storageToRecipeFactor = 1000,
+    this.purchasingUnits = const [],
+    this.unitPresetId,
   });
 
   final String id;
@@ -71,15 +78,67 @@ class CentralKitchenRawMaterial {
   final double currentQty;
   final double unitCost;
   final double minStock;
+  final String category;
+  final String itemType;
+  final String storageUom;
+  final String recipeUom;
+  final double storageToRecipeFactor;
+  final List<Map<String, dynamic>> purchasingUnits;
+  final String? unitPresetId;
+
+  double get unitCostPerRecipeUom =>
+      storageToRecipeFactor > 0 ? unitCost / storageToRecipeFactor : unitCost;
+
+  Map<String, dynamic> toInventoryItemMap() => {
+        'id': id,
+        'name': name,
+        'itemType': itemType,
+        'storageUom': storageUom,
+        'recipeUom': recipeUom,
+        'ingredientUom': recipeUom,
+        'storageToRecipeFactor': storageToRecipeFactor,
+        'conversionFactor': storageToRecipeFactor,
+        'purchasingUnits': purchasingUnits,
+        'currentQty': currentQty,
+        'avgCost': unitCost,
+        'minStockAlert': minStock,
+      };
 
   factory CentralKitchenRawMaterial.fromJson(Map<String, dynamic> json) {
+    final storage = json['storageUom']?.toString() ??
+        json['unit']?.toString() ??
+        'kg';
+    final recipe = json['recipeUom']?.toString() ??
+        json['ingredientUom']?.toString() ??
+        storage;
+    final factor = (json['storageToRecipeFactor'] as num?)?.toDouble() ??
+        (json['conversionFactor'] as num?)?.toDouble() ??
+        1;
+    final rawPu = json['purchasingUnits'];
+    final pu = rawPu is List
+        ? rawPu
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : <Map<String, dynamic>>[];
     return CentralKitchenRawMaterial(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
-      unit: json['unit']?.toString() ?? 'وحدة',
+      unit: storage,
       currentQty: (json['currentQty'] as num?)?.toDouble() ?? 0,
-      unitCost: (json['unitCost'] as num?)?.toDouble() ?? 0,
-      minStock: (json['minStock'] as num?)?.toDouble() ?? 0,
+      unitCost: (json['unitCost'] as num?)?.toDouble() ??
+          (json['avgCost'] as num?)?.toDouble() ??
+          0,
+      minStock: (json['minStockAlert'] as num?)?.toDouble() ??
+          (json['minStock'] as num?)?.toDouble() ??
+          0,
+      category: json['category']?.toString() ?? 'خام',
+      itemType: json['itemType']?.toString() ?? 'RAW',
+      storageUom: storage,
+      recipeUom: recipe,
+      storageToRecipeFactor: factor,
+      purchasingUnits: pu,
+      unitPresetId: json['unitPresetId']?.toString(),
     );
   }
 }
