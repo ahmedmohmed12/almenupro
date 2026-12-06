@@ -25,14 +25,34 @@ _RecipeCostBreakdown computeRecipeUnitCost({
   required List<CentralKitchenRecipeLine> recipe,
   required List<CentralKitchenRawMaterial> rawMaterials,
   required List<CentralKitchenDoughBatch> doughBatches,
+  List<CentralKitchenPrepItem> prepItems = const [],
 }) {
   final rawById = {for (final r in rawMaterials) r.id: r};
   final batchById = {for (final b in doughBatches) b.id: b};
+  final prepById = {for (final p in prepItems) p.id: p};
   var dough = 0.0;
   var raw = 0.0;
   for (final line in recipe) {
     if (line.qtyPerUnit <= 0) continue;
+    if (line.isPrep && line.prepItemId != null) {
+      final prep = prepById[line.prepItemId];
+      if (prep != null) {
+        dough += prep.lineCost(
+          line.qtyPerUnit,
+          line.consumptionUom ?? prep.recipeUom,
+        );
+      }
+      continue;
+    }
     if (line.isDough && line.doughBatchId != null && line.doughBatchId!.isNotEmpty) {
+      final prep = prepItems.cast<CentralKitchenPrepItem?>().firstWhere(
+            (p) => p?.doughBatchId == line.doughBatchId,
+            orElse: () => null,
+          );
+      if (prep != null) {
+        dough += prep.lineCost(line.qtyPerUnit, line.consumptionUom ?? 'g');
+        continue;
+      }
       final batch = batchById[line.doughBatchId];
       if (batch != null && batch.totalYieldQty > 0) {
         final perUnit = batch.costPerYieldUnit > 0
@@ -58,12 +78,14 @@ void _fillMaterialCostFromRecipe({
   required CentralKitchenProduct product,
   required List<CentralKitchenRawMaterial> rawMaterials,
   required List<CentralKitchenDoughBatch> doughBatches,
+  List<CentralKitchenPrepItem> prepItems = const [],
   required void Function(_RecipeCostBreakdown) onBreakdown,
 }) {
   final breakdown = computeRecipeUnitCost(
     recipe: product.recipe,
     rawMaterials: rawMaterials,
     doughBatches: doughBatches,
+    prepItems: prepItems,
   );
   onBreakdown(breakdown);
   final cost = breakdown.total > 0.0005 ? breakdown.total : product.unitCost;
@@ -82,6 +104,7 @@ Future<void> showCentralKitchenSellingPriceAdvisor({
 }) async {
   final rawMaterials = kitchenState?.rawMaterials ?? const <CentralKitchenRawMaterial>[];
   final doughBatches = kitchenState?.doughBatches ?? const <CentralKitchenDoughBatch>[];
+  final prepItems = kitchenState?.prepItems ?? const <CentralKitchenPrepItem>[];
   final liveProduct = kitchenState?.products
           .cast<CentralKitchenProduct?>()
           .firstWhere((p) => p?.id == product.id, orElse: () => null) ??
@@ -96,6 +119,7 @@ Future<void> showCentralKitchenSellingPriceAdvisor({
     product: liveProduct,
     rawMaterials: rawMaterials,
     doughBatches: doughBatches,
+    prepItems: prepItems,
     onBreakdown: (b) => costBreakdown = b,
   );
   final opexPerUnitCtrl = TextEditingController();
@@ -206,7 +230,7 @@ Future<void> showCentralKitchenSellingPriceAdvisor({
                     Padding(
                       padding: const EdgeInsets.only(top: 6, bottom: 4),
                       child: Text(
-                        'من الوصفة: عجنة ${costBreakdown.doughCost.toStringAsFixed(3)} د.ك · '
+                        'من الوصفة: محضّر/عجنة ${costBreakdown.doughCost.toStringAsFixed(3)} د.ك · '
                         'مواد أخرى ${costBreakdown.rawCost.toStringAsFixed(3)} د.ك · '
                         'الإجمالي ${costBreakdown.total.toStringAsFixed(3)} د.ك',
                         style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
@@ -223,6 +247,7 @@ Future<void> showCentralKitchenSellingPriceAdvisor({
                                   product: liveProduct,
                                   rawMaterials: rawMaterials,
                                   doughBatches: doughBatches,
+                                  prepItems: prepItems,
                                   onBreakdown: (b) => costBreakdown = b,
                                 );
                               }),

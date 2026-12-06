@@ -15,9 +15,19 @@ import 'central_kitchen/central_kitchen_dough_batch_tool.dart';
 import 'central_kitchen/central_kitchen_selling_price_advisor.dart';
 
 class _CkRecipeDraft {
-  _CkRecipeDraft({required this.rawId, required this.qty});
-  String rawId;
+  _CkRecipeDraft({
+    required this.componentKey,
+    required this.qty,
+    this.consumptionUom = 'g',
+  });
+
+  /// `raw:<id>` أو `prep:<id>`
+  String componentKey;
+  String consumptionUom;
   final TextEditingController qty;
+
+  bool get isPrep => componentKey.startsWith('prep:');
+  String get id => componentKey.contains(':') ? componentKey.split(':').last : componentKey;
 }
 
 class AdminCentralKitchenPanel extends StatefulWidget {
@@ -108,36 +118,102 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
       text: product != null ? product.unitPrice.toStringAsFixed(3) : '',
     );
     final raws = _state?.rawMaterials ?? const [];
-    final recipeLines = product?.recipe
-            .map(
-              (r) => _CkRecipeDraft(
-                rawId: r.rawMaterialId,
-                qty: TextEditingController(text: r.qtyPerUnit.toString()),
-              ),
-            )
-            .toList() ??
-        <_CkRecipeDraft>[];
-    if (recipeLines.isEmpty && raws.isNotEmpty) {
-      recipeLines.add(_CkRecipeDraft(rawId: raws.first.id, qty: TextEditingController(text: '1')));
+    final preps = _state?.prepItems ?? const [];
+    final prepByDough = {
+      for (final p in preps)
+        if (p.doughBatchId != null && p.doughBatchId!.isNotEmpty) p.doughBatchId!: p,
+    };
+    final recipeLines = <_CkRecipeDraft>[];
+    for (final r in product?.recipe ?? const <CentralKitchenRecipeLine>[]) {
+      if (r.isPrep) {
+        recipeLines.add(
+          _CkRecipeDraft(
+            componentKey: 'prep:${r.prepItemId}',
+            consumptionUom: r.consumptionUom ?? 'g',
+            qty: TextEditingController(text: r.qtyPerUnit.toString()),
+          ),
+        );
+        continue;
+      }
+      if (r.isDough && r.doughBatchId != null) {
+        final prep = prepByDough[r.doughBatchId];
+        if (prep != null) {
+          recipeLines.add(
+            _CkRecipeDraft(
+              componentKey: 'prep:${prep.id}',
+              consumptionUom: 'g',
+              qty: TextEditingController(text: r.qtyPerUnit.toString()),
+            ),
+          );
+        }
+        continue;
+      }
+      if (r.rawMaterialId.isNotEmpty) {
+        recipeLines.add(
+          _CkRecipeDraft(
+            componentKey: 'raw:${r.rawMaterialId}',
+            qty: TextEditingController(text: r.qtyPerUnit.toString()),
+          ),
+        );
+      }
+    }
+    if (recipeLines.isEmpty && (raws.isNotEmpty || preps.isNotEmpty)) {
+      if (raws.isNotEmpty) {
+        recipeLines.add(
+          _CkRecipeDraft(
+            componentKey: 'raw:${raws.first.id}',
+            qty: TextEditingController(text: '1'),
+          ),
+        );
+      } else {
+        recipeLines.add(
+          _CkRecipeDraft(
+            componentKey: 'prep:${preps.first.id}',
+            qty: TextEditingController(text: '1'),
+          ),
+        );
+      }
     }
 
     double recipeUnitCost(List<_CkRecipeDraft> lines) {
       var total = 0.0;
       for (final line in lines) {
+        final q = double.tryParse(line.qty.text.replaceAll(',', '.')) ?? 0;
+        if (q <= 0) continue;
+        if (line.isPrep) {
+          CentralKitchenPrepItem? prep;
+          for (final p in preps) {
+            if (p.id == line.id) {
+              prep = p;
+              break;
+            }
+          }
+          if (prep == null) continue;
+          total += prep.lineCost(q, line.consumptionUom);
+          continue;
+        }
         CentralKitchenRawMaterial? raw;
         for (final r in raws) {
-          if (r.id == line.rawId) {
+          if (r.id == line.id) {
             raw = r;
             break;
           }
         }
         if (raw == null) continue;
-        final q = double.tryParse(line.qty.text.replaceAll(',', '.')) ?? 0;
-        if (q <= 0) continue;
         total += q * raw.unitCostPerRecipeUom;
       }
       return total;
     }
+
+    final componentOptions = [
+      ...preps.map(
+        (p) => MapEntry(
+          'prep:${p.id}',
+          'محضّر: ${p.name}',
+        ),
+      ),
+      ...raws.map((r) => MapEntry('raw:${r.id}', r.name)),
+    ];
 
     final ok = await showDialog<bool>(
       context: context,
@@ -175,35 +251,93 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                   ...recipeLines.asMap().entries.map((entry) {
                     final index = entry.key;
                     final line = entry.value;
-                    CentralKitchenRawMaterial? selected;
-                    for (final r in raws) {
-                      if (r.id == line.rawId) {
-                        selected = r;
-                        break;
+                    CentralKitchenRawMaterial? selectedRaw;
+                    CentralKitchenPrepItem? selectedPrep;
+                    if (line.isPrep) {
+                      for (final p in preps) {
+                        if (p.id == line.id) {
+                          selectedPrep = p;
+                          break;
+                        }
+                      }
+                    } else {
+                      for (final r in raws) {
+                        if (r.id == line.id) {
+                          selectedRaw = r;
+                          break;
+                        }
                       }
                     }
-                    final uomLabel = selected != null
-                        ? InventoryUom.labelAr(selected.recipeUom)
-                        : 'وحدة وصفة';
+                    final uomChoices = selectedPrep != null
+                        ? CentralKitchenPrepItem.consumptionUomChoices(selectedPrep.recipeUom)
+                        : null;
+                    final uomLabel = selectedPrep != null
+                        ? InventoryUom.labelAr(
+                            uomChoices!.contains(line.consumptionUom)
+                                ? line.consumptionUom
+                                : uomChoices.first,
+                          )
+                        : selectedRaw != null
+                            ? InventoryUom.labelAr(selectedRaw.recipeUom)
+                            : 'وحدة';
+                    final keyValid = componentOptions.any((e) => e.key == line.componentKey);
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
+                            flex: 2,
                             child: DropdownButtonFormField<String>(
-                              value: raws.any((r) => r.id == line.rawId) ? line.rawId : null,
-                              items: raws
-                                  .map((r) => DropdownMenuItem(value: r.id, child: Text(r.name)))
+                              value: keyValid ? line.componentKey : null,
+                              items: componentOptions
+                                  .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
                                   .toList(),
-                              onChanged: (v) {
-                                if (v == null) return;
-                                setLocal(() => line.rawId = v);
-                              },
-                              decoration: const InputDecoration(labelText: 'مادة خام'),
+                              onChanged: componentOptions.isEmpty
+                                  ? null
+                                  : (v) {
+                                      if (v == null) return;
+                                      setLocal(() {
+                                        line.componentKey = v;
+                                        if (v.startsWith('prep:')) {
+                                          for (final p in preps) {
+                                            if ('prep:${p.id}' == v) {
+                                              final choices = CentralKitchenPrepItem
+                                                  .consumptionUomChoices(p.recipeUom);
+                                              line.consumptionUom = choices.first;
+                                              break;
+                                            }
+                                          }
+                                        }
+                                      });
+                                    },
+                              decoration: const InputDecoration(labelText: 'مكون الصنف'),
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          if (selectedPrep != null) ...[
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                value: uomChoices!.contains(line.consumptionUom)
+                                    ? line.consumptionUom
+                                    : uomChoices.first,
+                                items: uomChoices
+                                    .map(
+                                      (u) => DropdownMenuItem(
+                                        value: u,
+                                        child: Text(InventoryUom.labelAr(u)),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (v) {
+                                  if (v == null) return;
+                                  setLocal(() => line.consumptionUom = v);
+                                },
+                                decoration: const InputDecoration(labelText: 'وحدة'),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(width: 6),
                           Expanded(
                             child: TextField(
                               controller: line.qty,
@@ -237,12 +371,20 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                       ),
                     ),
                   TextButton.icon(
-                    onPressed: raws.isEmpty
+                    onPressed: componentOptions.isEmpty
                         ? null
                         : () => setLocal(() {
+                              final first = componentOptions.first;
                               recipeLines.add(
                                 _CkRecipeDraft(
-                                  rawId: raws.first.id,
+                                  componentKey: first.key,
+                                  consumptionUom: first.key.startsWith('prep:')
+                                      ? CentralKitchenPrepItem.consumptionUomChoices(
+                                          preps
+                                              .firstWhere((p) => 'prep:${p.id}' == first.key)
+                                              .recipeUom,
+                                        ).first
+                                      : 'g',
                                   qty: TextEditingController(text: '1'),
                                 ),
                               );
@@ -265,16 +407,34 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
     if (ok != true) return;
     final price = double.tryParse(priceCtrl.text.replaceAll(',', '.'));
     if (price == null || price <= 0) return;
-    final existingDough = product?.recipe.where((r) => r.isDough).toList() ?? const [];
-    final recipe = [
-      ...existingDough.map((r) => r.toJson()),
-      ...recipeLines
-          .map((line) => {
-                'rawMaterialId': line.rawId,
-                'qtyPerUnit': double.tryParse(line.qty.text.replaceAll(',', '.')) ?? 0,
-              })
-          .where((row) => (row['qtyPerUnit'] as num) > 0),
-    ];
+    final legacyDough = product?.recipe.where((r) => r.isDough && !r.isPrep).toList() ?? const [];
+    final recipe = <Map<String, dynamic>>[];
+    for (final line in recipeLines) {
+      final q = double.tryParse(line.qty.text.replaceAll(',', '.')) ?? 0;
+      if (q <= 0) continue;
+      if (line.isPrep) {
+        CentralKitchenPrepItem? prep;
+        for (final p in preps) {
+          if (p.id == line.id) {
+            prep = p;
+            break;
+          }
+        }
+        recipe.add({
+          'prepItemId': line.id,
+          if (prep != null) 'prepItemName': prep.name,
+          'qtyPerUnit': q,
+          'consumptionUom': line.consumptionUom,
+        });
+      } else {
+        recipe.add({'rawMaterialId': line.id, 'qtyPerUnit': q});
+      }
+    }
+    for (final d in legacyDough) {
+      final mapped = prepByDough[d.doughBatchId];
+      final already = mapped != null && recipe.any((row) => row['prepItemId'] == mapped.id);
+      if (!already) recipe.add(d.toJson());
+    }
     final state = await ApiService.instance.saveCentralKitchenProduct(
       restaurantId: _restaurantId,
       id: product?.id,

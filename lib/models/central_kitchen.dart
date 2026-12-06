@@ -3,20 +3,31 @@ class CentralKitchenRecipeLine {
     this.rawMaterialId = '',
     this.doughBatchId,
     this.doughBatchName,
+    this.prepItemId,
+    this.prepItemName,
+    this.consumptionUom,
     required this.qtyPerUnit,
   });
 
   final String rawMaterialId;
   final String? doughBatchId;
   final String? doughBatchName;
+  final String? prepItemId;
+  final String? prepItemName;
+  final String? consumptionUom;
   final double qtyPerUnit;
 
   bool get isDough => doughBatchId != null && doughBatchId!.isNotEmpty;
+
+  bool get isPrep => prepItemId != null && prepItemId!.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
         if (rawMaterialId.isNotEmpty) 'rawMaterialId': rawMaterialId,
         if (doughBatchId != null && doughBatchId!.isNotEmpty) 'doughBatchId': doughBatchId,
         if (doughBatchName != null && doughBatchName!.isNotEmpty) 'doughBatchName': doughBatchName,
+        if (prepItemId != null && prepItemId!.isNotEmpty) 'prepItemId': prepItemId,
+        if (prepItemName != null && prepItemName!.isNotEmpty) 'prepItemName': prepItemName,
+        if (consumptionUom != null && consumptionUom!.isNotEmpty) 'consumptionUom': consumptionUom,
         'qtyPerUnit': qtyPerUnit,
       };
 
@@ -25,7 +36,79 @@ class CentralKitchenRecipeLine {
       rawMaterialId: json['rawMaterialId']?.toString() ?? '',
       doughBatchId: json['doughBatchId']?.toString(),
       doughBatchName: json['doughBatchName']?.toString() ?? json['componentLabel']?.toString(),
+      prepItemId: json['prepItemId']?.toString(),
+      prepItemName: json['prepItemName']?.toString() ?? json['componentLabel']?.toString(),
+      consumptionUom: json['consumptionUom']?.toString() ?? json['uom']?.toString(),
       qtyPerUnit: (json['qtyPerUnit'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
+class CentralKitchenPrepItem {
+  const CentralKitchenPrepItem({
+    required this.id,
+    required this.name,
+    required this.totalCost,
+    required this.totalYieldQty,
+    required this.costPerRecipeUom,
+    this.yieldUom = 'g',
+    this.recipeUom = 'g',
+    this.doughBatchId,
+  });
+
+  final String id;
+  final String name;
+  final double totalCost;
+  final double totalYieldQty;
+  final double costPerRecipeUom;
+  final String yieldUom;
+  final String recipeUom;
+  final String? doughBatchId;
+
+  static double qtyInRecipeUom({
+    required CentralKitchenPrepItem prep,
+    required double qty,
+    required String consumptionUom,
+  }) {
+    final base = prep.recipeUom.toLowerCase();
+    final uom = consumptionUom.toLowerCase();
+    if (uom == base) return qty;
+    if (base == 'g' && uom == 'kg') return qty * 1000;
+    if (base == 'kg' && uom == 'g') return qty / 1000;
+    if (base == 'ml' && uom == 'l') return qty * 1000;
+    if (base == 'l' && uom == 'ml') return qty / 1000;
+    if (uom == 'unit' || uom == 'piece' || uom == 'pcs') {
+      return prep.totalYieldQty > 0 ? qty * prep.totalYieldQty : qty;
+    }
+    return qty;
+  }
+
+  double lineCost(double qty, String consumptionUom) {
+    final qBase = qtyInRecipeUom(prep: this, qty: qty, consumptionUom: consumptionUom);
+    return double.parse((qBase * costPerRecipeUom).toStringAsFixed(3));
+  }
+
+  static List<String> consumptionUomChoices(String recipeUom) {
+    final b = recipeUom.toLowerCase();
+    if (b == 'g' || b == 'kg') return const ['g', 'kg', 'unit'];
+    if (b == 'ml' || b == 'l') return const ['ml', 'l', 'unit'];
+    return const ['unit', 'g', 'kg', 'l'];
+  }
+
+  factory CentralKitchenPrepItem.fromJson(Map<String, dynamic> json) {
+    final totalYield = (json['totalYieldQty'] as num?)?.toDouble() ?? 0;
+    final totalCost = (json['totalCost'] as num?)?.toDouble() ?? 0;
+    final per = (json['costPerRecipeUom'] as num?)?.toDouble();
+    final recipeUom = json['recipeUom']?.toString() ?? json['yieldUom']?.toString() ?? 'g';
+    return CentralKitchenPrepItem(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      totalCost: totalCost,
+      totalYieldQty: totalYield,
+      costPerRecipeUom: per ?? (totalYield > 0.0005 ? totalCost / totalYield : 0),
+      yieldUom: json['yieldUom']?.toString() ?? recipeUom,
+      recipeUom: recipeUom,
+      doughBatchId: json['doughBatchId']?.toString(),
     );
   }
 }
@@ -514,6 +597,7 @@ class CentralKitchenState {
     this.suppliers = const [],
     this.purchases = const [],
     this.doughBatches = const [],
+    this.prepItems = const [],
     this.operatingExpenses = const [],
     this.stockAlertCount = 0,
   });
@@ -527,6 +611,7 @@ class CentralKitchenState {
   final List<CentralKitchenSupplier> suppliers;
   final List<CentralKitchenPurchase> purchases;
   final List<CentralKitchenDoughBatch> doughBatches;
+  final List<CentralKitchenPrepItem> prepItems;
   final List<CentralKitchenOperatingExpense> operatingExpenses;
   final int stockAlertCount;
 
@@ -552,6 +637,7 @@ class CentralKitchenState {
       suppliers: mapList('suppliers', CentralKitchenSupplier.fromJson),
       purchases: mapList('purchases', CentralKitchenPurchase.fromJson),
       doughBatches: mapList('doughBatches', CentralKitchenDoughBatch.fromJson),
+      prepItems: mapList('prepItems', CentralKitchenPrepItem.fromJson),
       operatingExpenses: mapList('operatingExpenses', CentralKitchenOperatingExpense.fromJson),
       stockAlertCount: alertCount,
     );

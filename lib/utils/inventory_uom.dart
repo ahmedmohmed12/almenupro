@@ -8,6 +8,7 @@ class InventoryUom {
       'ml': 'مل',
       'l': 'لتر',
       'bunch': 'ربطة',
+      'unit': 'وحدة',
     };
     return map[code.toLowerCase()] ?? code;
   }
