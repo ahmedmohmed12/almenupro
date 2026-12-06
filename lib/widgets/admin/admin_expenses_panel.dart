@@ -4,8 +4,11 @@ import '../../models/expense.dart';
 import '../../services/admin_auth_service.dart';
 import '../../services/api_service.dart';
 import '../../services/expense_ledger_service.dart';
+import '../../services/inventory_api_service.dart';
 import '../../services/super_admin_scope_service.dart';
 import '../../theme/app_theme.dart';
+import 'inventory/inventory_purchase_invoice_sheet.dart';
+import 'inventory/inventory_theme.dart';
 import 'admin_breakpoints.dart';
 import 'admin_cashier_expense_approvals_tab.dart';
 import 'admin_wamd_approvals_tab.dart';
@@ -111,10 +114,58 @@ class _AdminExpensesPanelState extends State<AdminExpensesPanel> {
     }
   }
 
+  Future<void> _openSupplierPurchaseInvoice() async {
+    try {
+      final items = await InventoryApiService.instance.fetchItems(restaurantId: _restaurantId);
+      final raw = items
+          .where((row) => (row['itemType']?.toString() ?? 'RAW') == 'RAW')
+          .where((row) => row['isActive'] != false)
+          .toList();
+      if (raw.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لا توجد مواد خام لإضافتها للفاتورة')),
+        );
+        return;
+      }
+      final suppliers =
+          await InventoryApiService.instance.fetchSuppliers(restaurantId: _restaurantId);
+      if (!mounted) return;
+      final ok = await showInventoryPurchaseInvoiceSheet(
+        context: context,
+        restaurantId: _restaurantId,
+        stockItems: raw,
+        suppliers: suppliers,
+        reloadSuppliers: () =>
+            InventoryApiService.instance.fetchSuppliers(restaurantId: _restaurantId),
+        onSuccess: () async {
+          ExpenseLedgerService.instance.notifyChanged();
+          await _load();
+        },
+        saveMode: InventoryPurchaseSaveMode.draftAndApprove,
+      );
+      if (ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'تم اعتماد فاتورة المورد (مخزون + حركة يومية) دون تكرار في قائمة المصاريف',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
   Future<void> _openEditor() async {
-    final created = await showDialog<ExpenseRecord>(
+    final created = await showModalBottomSheet<ExpenseRecord>(
       context: context,
-      builder: (context) => const _ExpenseEditorDialog(),
+      isScrollControlled: true,
+      builder: (context) => const _ExpenseEditorSheet(),
     );
     if (created == null) return;
     try {
@@ -267,18 +318,18 @@ class _AdminExpensesPanelState extends State<AdminExpensesPanel> {
   }
 }
 
-class _ExpenseEditorDialog extends StatefulWidget {
-  const _ExpenseEditorDialog();
+class _ExpenseEditorSheet extends StatefulWidget {
+  const _ExpenseEditorSheet();
 
   @override
-  State<_ExpenseEditorDialog> createState() => _ExpenseEditorDialogState();
+  State<_ExpenseEditorSheet> createState() => _ExpenseEditorSheetState();
 }
 
-class _ExpenseEditorDialogState extends State<_ExpenseEditorDialog> {
+class _ExpenseEditorSheetState extends State<_ExpenseEditorSheet> {
   final _title = TextEditingController();
   final _amount = TextEditingController();
   final _notes = TextEditingController();
-  String _category = 'suppliers';
+  String _category = 'other';
   DateTime _date = DateTime.now();
 
   @override
@@ -313,27 +364,23 @@ class _ExpenseEditorDialogState extends State<_ExpenseEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final compact = width < 480;
-    return AlertDialog(
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: compact ? 12 : 40,
-        vertical: 24,
-      ),
-      title: const Text('إضافة مصروف'),
-      content: SizedBox(
-        width: compact ? width - 48 : 420,
-        child: SingleChildScrollView(
+    final panel = context.findAncestorStateOfType<_AdminExpensesPanelState>();
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: _category == 'suppliers' ? 0.35 : 0.72,
+        maxChildSize: 0.92,
+        builder: (_, scroll) => SingleChildScrollView(
+          controller: scroll,
+          padding: const EdgeInsets.all(20),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
-                controller: _title,
-                decoration: const InputDecoration(labelText: 'العنوان'),
-              ),
-              const SizedBox(height: 8),
+              const Text('إضافة مصروف', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+              const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                initialValue: _category,
+                value: _category,
                 items: [
                   for (final key in expenseCategoryKeys)
                     DropdownMenuItem(
@@ -342,47 +389,83 @@ class _ExpenseEditorDialogState extends State<_ExpenseEditorDialog> {
                     ),
                 ],
                 onChanged: (value) {
-                  if (value != null) setState(() => _category = value);
+                  if (value == null) return;
+                  setState(() => _category = value);
                 },
-                decoration: const InputDecoration(labelText: 'التصنيف'),
+                decoration: const InputDecoration(
+                  labelText: 'التصنيف',
+                  border: OutlineInputBorder(),
+                ),
               ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _amount,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'المبلغ (د.ك)'),
-              ),
-              const SizedBox(height: 8),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text('التاريخ: ${_date.toIso8601String().sliceDate()}'),
-                trailing: const Icon(Icons.calendar_today),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: _date,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime.now().add(const Duration(days: 365)),
-                  );
-                  if (picked != null) setState(() => _date = picked);
-                },
-              ),
-              TextField(
-                controller: _notes,
-                maxLines: 2,
-                decoration: const InputDecoration(labelText: 'ملاحظات'),
-              ),
+              const SizedBox(height: 12),
+              if (_category == 'suppliers') ...[
+                const Text(
+                  'فواتير الموردين تُسجَّل كنفس نافذة المشتريات (مخزون، حركة يومية، حساب مورد) بدون تكرار هنا.',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: InventoryTheme.burgundy),
+                  onPressed: panel == null
+                      ? null
+                      : () async {
+                          Navigator.pop(context);
+                          await panel._openSupplierPurchaseInvoice();
+                        },
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: const Text('فاتورة مورد — نموذج موحّد'),
+                ),
+              ] else ...[
+                TextField(
+                  controller: _title,
+                  decoration: const InputDecoration(
+                    labelText: 'العنوان',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _amount,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'المبلغ (د.ك)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('التاريخ: ${_date.toIso8601String().sliceDate()}'),
+                  trailing: const Icon(Icons.calendar_today),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _date,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now().add(const Duration(days: 365)),
+                    );
+                    if (picked != null) setState(() => _date = picked);
+                  },
+                ),
+                TextField(
+                  controller: _notes,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'ملاحظات',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF6B1124)),
+                  onPressed: _submit,
+                  child: const Text('حفظ'),
+                ),
+              ],
             ],
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('إلغاء'),
-        ),
-        FilledButton(onPressed: _submit, child: const Text('حفظ')),
-      ],
     );
   }
 }

@@ -2,20 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../services/api_service.dart';
 import '../../../services/inventory_api_service.dart';
-import '../../inventory/purchase_line_uom_fields.dart';
+import 'inventory_purchase_invoice_sheet.dart';
 import 'inventory_theme.dart';
 
 enum _WasteLineKind { item, menu }
-
-class _PurchaseLine {
-  _PurchaseLine()
-      : qtyController = TextEditingController(text: '1'),
-        costController = TextEditingController(text: '0');
-  String? itemId;
-  String? purchaseUnitId;
-  final TextEditingController qtyController;
-  final TextEditingController costController;
-}
 
 class _WasteLine {
   _WasteLine()
@@ -376,163 +366,22 @@ class _InventoryTransactionsPaneState extends State<InventoryTransactionsPane>
     );
   }
 
-  void _showPurchaseSheet({Map<String, dynamic>? existing}) {
-    final editing = existing != null;
-    final docId = existing?['id']?.toString();
-    final vendorCtrl = TextEditingController(text: existing?['vendorName']?.toString() ?? '');
-    final taxCtrl = TextEditingController(text: '${existing?['taxAmount'] ?? '0'}');
-    final invoiceCtrl = TextEditingController(text: existing?['invoiceRef']?.toString() ?? '');
-    final lines = <_PurchaseLine>[];
-    final rawLines = existing?['lines'];
-    if (rawLines is List && rawLines.isNotEmpty) {
-      for (final row in rawLines) {
-        if (row is! Map) continue;
-        final line = _PurchaseLine();
-        line.itemId = row['itemId']?.toString();
-        line.qtyController.text = '${row['qtyInPurchaseUom'] ?? row['qty'] ?? '1'}';
-        line.costController.text = '${row['unitCostInPurchaseUom'] ?? row['unitCost'] ?? '0'}';
-        line.purchaseUnitId = row['purchaseUnitId']?.toString();
-        lines.add(line);
-      }
-    }
-    if (lines.isEmpty) {
-      lines.add(_PurchaseLine());
-      if (widget.stockItems.isNotEmpty) {
-        lines.first.itemId = widget.stockItems.first['id']?.toString();
-      }
-    }
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) {
-          return Padding(
-            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-            child: DraggableScrollableSheet(
-              expand: false,
-              initialChildSize: 0.85,
-              maxChildSize: 0.95,
-              builder: (_, scroll) => _scrollableSheet(
-                scroll: scroll,
-                title: editing ? 'تعديل مسودة شراء' : 'مشتريات — عدة بنود (مسودة)',
-                saveLabel: editing ? 'حفظ التعديل' : 'حفظ مسودة',
-                children: [
-                  TextField(
-                    controller: vendorCtrl,
-                    decoration: const InputDecoration(labelText: 'المورد', border: OutlineInputBorder()),
-                  ),
-                  TextField(
-                    controller: invoiceCtrl,
-                    decoration: const InputDecoration(labelText: 'رقم الفاتورة', border: OutlineInputBorder()),
-                  ),
-                  TextField(
-                    controller: taxCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'الضريبة', border: OutlineInputBorder()),
-                  ),
-                  const SizedBox(height: 8),
-                  ..._buildPurchaseLineEditors(lines, setLocal),
-                  TextButton.icon(
-                    onPressed: () => setLocal(() {
-                      final line = _PurchaseLine();
-                      if (widget.stockItems.isNotEmpty) {
-                        line.itemId = widget.stockItems.first['id']?.toString();
-                      }
-                      lines.add(line);
-                    }),
-                    icon: const Icon(Icons.add),
-                    label: const Text('إضافة بند شراء'),
-                  ),
-                ],
-                onSave: () async {
-                  final bodyLines = <Map<String, dynamic>>[];
-                  for (final line in lines) {
-                    if (line.itemId == null) continue;
-                    bodyLines.add({
-                      'itemId': line.itemId,
-                      'qtyInPurchaseUom': double.tryParse(line.qtyController.text) ?? 0,
-                      'unitCostInPurchaseUom': double.tryParse(line.costController.text) ?? 0,
-                      if (line.purchaseUnitId != null && line.purchaseUnitId!.isNotEmpty)
-                        'purchaseUnitId': line.purchaseUnitId,
-                    });
-                  }
-                  final payload = {
-                    'vendorName': vendorCtrl.text.trim(),
-                    'invoiceRef': invoiceCtrl.text.trim(),
-                    'lines': bodyLines,
-                  };
-                  if (editing && docId != null) {
-                    await InventoryApiService.instance.patchPurchase(
-                      docId,
-                      payload,
-                      restaurantId: widget.restaurantId,
-                    );
-                  } else {
-                    await InventoryApiService.instance.createPurchase(
-                      {
-                        ...payload,
-                        'taxAmount': double.tryParse(taxCtrl.text) ?? 0,
-                      },
-                      restaurantId: widget.restaurantId,
-                    );
-                  }
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  await _afterMutation();
-                },
-              ),
-            ),
-          );
-        },
-      ),
+  Future<void> _showPurchaseSheet({Map<String, dynamic>? existing}) async {
+    final suppliers = await InventoryApiService.instance.fetchSuppliers(
+      restaurantId: widget.restaurantId,
     );
-  }
-
-  Map<String, dynamic>? _itemById(String? id) {
-    if (id == null) return null;
-    for (final row in widget.stockItems) {
-      if (row['id']?.toString() == id) return row;
-    }
-    return null;
-  }
-
-  List<Widget> _buildPurchaseLineEditors(List<_PurchaseLine> lines, void Function(void Function()) setLocal) {
-    return List.generate(lines.length, (i) {
-      final line = lines[i];
-      return Card(
-        margin: const EdgeInsets.only(bottom: 8),
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Column(
-            children: [
-              _itemDropdown(line.itemId, (v) => setLocal(() {
-                    line.itemId = v;
-                    line.purchaseUnitId = null;
-                  })),
-              PurchaseLineUomFields(
-                item: _itemById(line.itemId),
-                qtyController: line.qtyController,
-                costController: line.costController,
-                purchaseUnitId: line.purchaseUnitId,
-                onPurchaseUnitChanged: (v) => line.purchaseUnitId = v,
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: IconButton(
-                  onPressed: lines.length <= 1
-                      ? null
-                      : () => setLocal(() {
-                            lines[i].qtyController.dispose();
-                            lines[i].costController.dispose();
-                            lines.removeAt(i);
-                          }),
-                  icon: const Icon(Icons.delete_outline, color: Colors.red),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    });
+    if (!mounted) return;
+    await showInventoryPurchaseInvoiceSheet(
+      context: context,
+      restaurantId: widget.restaurantId,
+      stockItems: widget.stockItems,
+      suppliers: suppliers,
+      reloadSuppliers: () =>
+          InventoryApiService.instance.fetchSuppliers(restaurantId: widget.restaurantId),
+      onSuccess: () => _afterMutation(),
+      existing: existing,
+      saveMode: InventoryPurchaseSaveMode.draftOnly,
+    );
   }
 
   void _showTransferSheet({Map<String, dynamic>? existing}) {
