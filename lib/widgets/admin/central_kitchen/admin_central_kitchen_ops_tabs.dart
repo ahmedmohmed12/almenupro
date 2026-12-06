@@ -61,29 +61,18 @@ class CentralKitchenInventoryTab extends StatelessWidget {
               ),
             ),
           ),
-        Row(
-          children: [
-            FilledButton.icon(
-              onPressed: () => _editRaw(context),
-              style: FilledButton.styleFrom(
-                backgroundColor: InventoryTheme.accent,
-                foregroundColor: Colors.black87,
-              ),
-              icon: const Icon(Icons.egg_alt_outlined),
-              label: const Text('إضافة مادة خام'),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton.icon(
+            onPressed: () => showCentralKitchenPrepItemsPanel(
+              context: context,
+              restaurantId: restaurantId,
+              state: state,
+              onState: onState,
             ),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
-              onPressed: () => showCentralKitchenPrepItemsPanel(
-                context: context,
-                restaurantId: restaurantId,
-                state: state,
-                onState: onState,
-              ),
-              icon: const Icon(Icons.soup_kitchen_outlined),
-              label: const Text('المواد المحضّرة'),
-            ),
-          ],
+            icon: const Icon(Icons.soup_kitchen_outlined),
+            label: const Text('المواد المحضّرة'),
+          ),
         ),
         if (state.rawShortageRows.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -132,7 +121,46 @@ class CentralKitchenInventoryTab extends StatelessWidget {
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilledButton.icon(
+            onPressed: () => _editRaw(context),
+            style: FilledButton.styleFrom(
+              backgroundColor: InventoryTheme.accent,
+              foregroundColor: Colors.black87,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            ),
+            icon: const Icon(Icons.add, size: 22),
+            label: const Text(
+              'إضافة مادة خام',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (materials.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'لا توجد مواد خام بعد. أضف أول مادة لتظهر في المحضّرات والوصفات والمشتريات.',
+                    style: TextStyle(color: Color(0xFF64748B)),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: () => _editRaw(context),
+                    style: FilledButton.styleFrom(backgroundColor: _ckBurgundy),
+                    icon: const Icon(Icons.add),
+                    label: const Text('إضافة مادة خام'),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ...materials.map((r) {
           final depleted = r.currentQty <= 0.0005;
           final lowStock = !depleted && r.minStock > 0 && r.currentQty <= r.minStock;

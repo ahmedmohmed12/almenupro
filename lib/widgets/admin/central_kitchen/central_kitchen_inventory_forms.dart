@@ -18,6 +18,26 @@ const _ckUomChoices = [
   ('unit', 'وحدة'),
 ];
 
+/// وحدات سريعة عند الإضافة: تُوحّد التخزين والوصفة (معامل 1).
+const _ckPrimaryUomChoices = [
+  ('g', 'جرام (جم)'),
+  ('kg', 'كيلو (كجم)'),
+  ('l', 'لتر'),
+  ('unit', 'وحدة (حبة/قطعة)'),
+];
+
+void _applyPrimaryUom(String code, void Function(void Function()) setState, {
+  required void Function(String) setRecipe,
+  required void Function(String) setStorage,
+  required void Function(double) setFactor,
+}) {
+  setState(() {
+    setStorage(code);
+    setRecipe(code == 'unit' ? 'unit' : code);
+    setFactor(1);
+  });
+}
+
 String _formatMin(double? value) {
   if (value == null || value <= 0) return '';
   if (value == value.roundToDouble()) return value.toStringAsFixed(0);
@@ -87,9 +107,14 @@ Future<bool> showCentralKitchenRawMaterialDialog({
         : '',
   );
   final minCtrl = TextEditingController(text: _formatMin(existing?.minStock));
-  var recipeUom = existing?.recipeUom ?? 'g';
+  var recipeUom = existing?.recipeUom ?? 'kg';
   var storageUom = existing?.storageUom ?? 'kg';
-  var factor = existing?.storageToRecipeFactor ?? 1000.0;
+  var factor = existing?.storageToRecipeFactor ?? 1.0;
+  var primaryUom = existing != null &&
+          existing.storageUom == existing.recipeUom &&
+          _ckPrimaryUomChoices.any((e) => e.$1 == existing.storageUom)
+      ? existing.storageUom
+      : (existing?.storageUom ?? 'kg');
   String? unitPresetId = existing?.unitPresetId;
   var purchasingUnits = existing != null
       ? List<Map<String, dynamic>>.from(existing.purchasingUnits)
@@ -135,6 +160,33 @@ Future<bool> showCentralKitchenRawMaterialDialog({
                     child: Text(itemType, style: const TextStyle(fontWeight: FontWeight.w600)),
                   ),
                   const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: _ckPrimaryUomChoices.any((e) => e.$1 == primaryUom)
+                        ? primaryUom
+                        : 'kg',
+                    decoration: const InputDecoration(
+                      labelText: 'وحدة القياس *',
+                      border: OutlineInputBorder(),
+                      helperText: 'جرام · كيلو · لتر · وحدة — تُستخدم في المخزن والوصفة',
+                    ),
+                    items: _ckPrimaryUomChoices
+                        .map((e) => DropdownMenuItem(value: e.$1, child: Text(e.$2)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v == null) return;
+                      _applyPrimaryUom(
+                        v,
+                        setDialogState,
+                        setRecipe: (c) => recipeUom = c,
+                        setStorage: (c) {
+                          storageUom = c;
+                          primaryUom = c;
+                        },
+                        setFactor: (f) => factor = f,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: qtyCtrl,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -142,9 +194,9 @@ Future<bool> showCentralKitchenRawMaterialDialog({
                       FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
                     ],
                     decoration: InputDecoration(
-                      labelText: 'الرصيد الافتتاحي (وحدة التخزين)',
+                      labelText: 'الرصيد / الكمية',
                       border: const OutlineInputBorder(),
-                      helperText: InventoryUom.labelAr(storageUom),
+                      helperText: 'بوحدة ${InventoryUom.labelAr(storageUom)}',
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -155,10 +207,10 @@ Future<bool> showCentralKitchenRawMaterialDialog({
                       FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
                     ],
                     decoration: InputDecoration(
-                      labelText: 'التكلفة المبدئية للوحدة (د.ك) — اختياري',
+                      labelText: 'تكلفة الوحدة (د.ك)',
                       border: const OutlineInputBorder(),
                       helperText:
-                          'يُحدَّث تلقائياً بمتوسط التكلفة المرجح (AVCO) عند كل فاتورة شراء',
+                          'يُحدَّث بمتوسط التكلفة المرجح (AVCO) عند المشتريات — اختياري عند الإضافة',
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -259,7 +311,7 @@ Future<bool> showCentralKitchenRawMaterialDialog({
                       labelText: 'الحد الأدنى للتنبيه',
                       border: const OutlineInputBorder(),
                       helperText:
-                          'بوحدة التخزين (${InventoryUom.labelAr(storageUom)}) — تنبيه «قربت تخلص» و«خلصت»',
+                          'بوحدة ${InventoryUom.labelAr(storageUom)} — يظهر في النواقص والمشتريات',
                     ),
                   ),
                 ],
