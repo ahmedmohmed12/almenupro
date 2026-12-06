@@ -214,7 +214,7 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
   }
 
   void _openPurchasesTab() {
-    if (_tabs.length > 5) _tabs.animateTo(5);
+    if (_tabs.length > 6) _tabs.animateTo(6);
   }
 
   Future<void> _deleteProduct(CentralKitchenProduct product) async {
@@ -322,7 +322,11 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
       await _printDispatch(result.dispatch);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تم حفظ فاتورة ${result.dispatch.invoiceNo}')),
+        SnackBar(
+          content: Text(
+            'تم حفظ ${result.dispatch.invoiceNo} — COGS ${result.dispatch.cogsTotal.toStringAsFixed(3)} د.ك (خصم من المخزن)',
+          ),
+        ),
       );
     } catch (error) {
       if (!mounted) return;
@@ -809,16 +813,17 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                               controller: _tabs,
                               labelColor: AppTheme.brandMaroon,
                               unselectedLabelColor: const Color(0xFF64748B),
+                              indicatorColor: AppTheme.brandOrange,
                               isScrollable: true,
                               tabAlignment: TabAlignment.start,
                               tabs: [
-                                _rtlTab('المنتجات والأسعار'),
-                                _rtlTab('الفروع'),
+                                _rtlTab('الأرباح والخسائر'),
                                 _rtlTab('فاتورة صرف'),
                                 _rtlTab('التصفية والأرصدة'),
-                                _rtlTab('المخزون والمواد الخام'),
+                                _rtlTab('المنتجات والأسعار'),
+                                _rtlTab('الفروع'),
+                                _rtlTab('المخزن والمواد الخام'),
                                 _rtlTab('المشتريات والموردين'),
-                                _rtlTab('الأرباح والخسائر'),
                               ],
                             ),
                           ),
@@ -826,10 +831,11 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                             child: TabBarView(
                               controller: _tabs,
                               children: [
-                                _productsTab(),
-                                _branchesTab(),
+                                CentralKitchenPnLTab(restaurantId: _restaurantId),
                                 _dispatchTab(),
                                 _settlementTab(),
+                                _productsTab(),
+                                _branchesTab(),
                                 CentralKitchenInventoryTab(
                                   state: _state!,
                                   restaurantId: _restaurantId,
@@ -841,7 +847,6 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                                   restaurantId: _restaurantId,
                                   onState: _applyState,
                                 ),
-                                CentralKitchenPnLTab(restaurantId: _restaurantId),
                               ],
                             ),
                           ),

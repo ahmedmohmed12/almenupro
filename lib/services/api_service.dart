@@ -3437,6 +3437,20 @@ class ApiService {
     return _centralKitchenStateFromResponse(response);
   }
 
+  Future<CentralKitchenState> deleteCentralKitchenSupplier({
+    String? restaurantId,
+    required String supplierId,
+  }) async {
+    final response = await http.delete(
+      _uri(
+        '/central-kitchen/suppliers/${Uri.encodeComponent(supplierId)}',
+        _restaurantQuery(restaurantId: restaurantId),
+      ),
+      headers: _jsonHeaders,
+    ).timeout(_fetchTimeout);
+    return _centralKitchenStateFromResponse(response);
+  }
+
   Future<CentralKitchenState> saveCentralKitchenSupplier({
     String? restaurantId,
     String? id,

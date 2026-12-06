@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../../models/central_kitchen.dart';
 import '../../../services/api_service.dart';
+import '../../../theme/app_theme.dart';
+
+const _ckBurgundy = AppTheme.brandMaroon;
+const _ckGold = AppTheme.brandOrange;
+
+String _isoDate(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 class _PurchaseLineDraft {
   _PurchaseLineDraft(this.rawId, this.qty, this.cost);
@@ -90,9 +97,14 @@ class CentralKitchenInventoryTab extends StatelessWidget {
             color: const Color(0xFFFFEBEE),
             child: ListTile(
               title: Text('نواقص: ${low.length} قربت تخلص · ${out.length} خلصت'),
-              trailing: FilledButton.tonal(
+              trailing: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: _ckBurgundy,
+                  foregroundColor: Colors.white,
+                ),
                 onPressed: onOpenPurchases,
-                child: const Text('المشتريات'),
+                icon: const Icon(Icons.shopping_cart_outlined, size: 18),
+                label: const Text('المشتريات والموردين'),
               ),
             ),
           ),
@@ -152,23 +164,62 @@ class CentralKitchenPurchasesTab extends StatelessWidget {
   final String restaurantId;
   final ValueChanged<CentralKitchenState> onState;
 
-  Future<void> _quickSupplier(BuildContext context) async {
-    final name = TextEditingController();
+  Future<void> _supplierForm(BuildContext context, {CentralKitchenSupplier? supplier}) async {
+    final name = TextEditingController(text: supplier?.name ?? '');
+    final phone = TextEditingController(text: supplier?.phone ?? '');
+    final notes = TextEditingController(text: supplier?.notes ?? '');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('+ مورد جديد'),
-        content: TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم المورد')),
+        title: Text(supplier == null ? '+ مورد جديد' : 'تعديل المورد'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم المورد')),
+            TextField(controller: phone, decoration: const InputDecoration(labelText: 'الهاتف')),
+            TextField(controller: notes, decoration: const InputDecoration(labelText: 'ملاحظات')),
+          ],
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _ckBurgundy),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('حفظ'),
+          ),
         ],
       ),
     );
     if (ok != true || name.text.trim().isEmpty) return;
     onState(await ApiService.instance.saveCentralKitchenSupplier(
       restaurantId: restaurantId,
+      id: supplier?.id,
       name: name.text.trim(),
+      phone: phone.text.trim(),
+      notes: notes.text.trim(),
+    ));
+  }
+
+  Future<void> _deleteSupplier(BuildContext context, CentralKitchenSupplier supplier) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف المورد'),
+        content: Text('حذف «${supplier.name}»؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    onState(await ApiService.instance.deleteCentralKitchenSupplier(
+      restaurantId: restaurantId,
+      supplierId: supplier.id,
     ));
   }
 
@@ -218,7 +269,7 @@ class CentralKitchenPurchasesTab extends StatelessWidget {
                   ),
                   OutlinedButton.icon(
                     onPressed: () async {
-                      await _quickSupplier(context);
+                      await _supplierForm(context);
                       if (ctx.mounted) Navigator.pop(ctx);
                     },
                     icon: const Icon(Icons.add),
@@ -282,6 +333,7 @@ class CentralKitchenPurchasesTab extends StatelessWidget {
                     ),
                   const SizedBox(height: 12),
                   FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: _ckBurgundy),
                     onPressed: () => Navigator.pop(ctx, true),
                     child: const Text('حفظ واعتماد'),
                   ),
@@ -321,7 +373,20 @@ class CentralKitchenPurchasesTab extends StatelessWidget {
     ));
   }
 
-  Future<void> _paySupplier(BuildContext context, CentralKitchenSupplier s) async {
+  Future<void> _paySupplier(
+    BuildContext context,
+    CentralKitchenSupplier s, {
+    bool full = false,
+  }) async {
+    if (full) {
+      onState(await ApiService.instance.payCentralKitchenSupplier(
+        restaurantId: restaurantId,
+        supplierId: s.id,
+        amount: s.remaining,
+        note: 'تسوية كاملة',
+      ));
+      return;
+    }
     final amount = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
@@ -334,7 +399,11 @@ class CentralKitchenPurchasesTab extends StatelessWidget {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تسجيل')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _ckBurgundy),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('تسجيل'),
+          ),
         ],
       ),
     );
@@ -362,14 +431,14 @@ class CentralKitchenPurchasesTab extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             OutlinedButton.icon(
-              onPressed: () => _quickSupplier(context),
+              onPressed: () => _supplierForm(context),
               icon: const Icon(Icons.person_add_alt_1),
               label: const Text('+ مورد جديد'),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        const Text('الموردون', style: TextStyle(fontWeight: FontWeight.w800)),
+        const Text('الموردون', style: TextStyle(fontWeight: FontWeight.w800, color: _ckBurgundy)),
         ...state.suppliers.map(
           (s) => Card(
             child: ListTile(
@@ -377,9 +446,31 @@ class CentralKitchenPurchasesTab extends StatelessWidget {
               subtitle: Text(
                 'مشتريات ${s.purchases.toStringAsFixed(3)} · مدفوع ${s.paid.toStringAsFixed(3)} · متبقي ${s.remaining.toStringAsFixed(3)} د.ك',
               ),
-              trailing: s.remaining > 0.0005
-                  ? TextButton(onPressed: () => _paySupplier(context, s), child: const Text('دفعة'))
-                  : null,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (s.remaining > 0.0005) ...[
+                    TextButton(
+                      onPressed: () => _paySupplier(context, s, full: true),
+                      child: const Text('تسوية'),
+                    ),
+                    TextButton(
+                      onPressed: () => _paySupplier(context, s),
+                      child: const Text('دفعة'),
+                    ),
+                  ],
+                  IconButton(
+                    tooltip: 'تعديل',
+                    onPressed: () => _supplierForm(context, supplier: s),
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'حذف',
+                    onPressed: () => _deleteSupplier(context, s),
+                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -399,6 +490,8 @@ class CentralKitchenPnLTab extends StatefulWidget {
 
 class _CentralKitchenPnLTabState extends State<CentralKitchenPnLTab> {
   var _preset = 'today';
+  String? _customFrom;
+  String? _customTo;
   CentralKitchenPnL? _pnl;
   var _loading = true;
 
@@ -413,7 +506,9 @@ class _CentralKitchenPnLTabState extends State<CentralKitchenPnLTab> {
     try {
       final pnl = await ApiService.instance.fetchCentralKitchenPnL(
         restaurantId: widget.restaurantId,
-        preset: _preset,
+        preset: _preset == 'custom' ? 'today' : _preset,
+        from: _preset == 'custom' ? _customFrom : null,
+        to: _preset == 'custom' ? _customTo : null,
       );
       if (mounted) setState(() { _pnl = pnl; _loading = false; });
     } catch (_) {
@@ -472,23 +567,53 @@ class _CentralKitchenPnLTabState extends State<CentralKitchenPnLTab> {
     await _load();
   }
 
+  Future<void> _pickCustomRange() async {
+    final now = DateTime.now();
+    final from = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: DateTime(2020),
+      lastDate: now,
+    );
+    if (from == null || !mounted) return;
+    final to = await showDatePicker(
+      context: context,
+      initialDate: from,
+      firstDate: from,
+      lastDate: now,
+    );
+    if (to == null) return;
+    setState(() {
+      _preset = 'custom';
+      _customFrom = _isoDate(from);
+      _customTo = _isoDate(to);
+    });
+    await _load();
+  }
+
   Widget _metric(String label, double value, {bool highlight = false}) {
     return Card(
-      color: highlight ? (value >= 0 ? const Color(0xFFECFDF5) : const Color(0xFFFFEBEE)) : null,
+      color: highlight
+          ? (value >= 0 ? _ckGold.withValues(alpha: 0.12) : const Color(0xFFFFEBEE))
+          : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: _ckBurgundy.withValues(alpha: 0.12)),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: const TextStyle(color: Color(0xFF64748B))),
+            Text(label, style: const TextStyle(color: _ckBurgundy, fontWeight: FontWeight.w700)),
             Text(
               '${value.toStringAsFixed(3)} د.ك',
               style: TextStyle(
                 fontWeight: FontWeight.w900,
                 fontSize: 18,
                 color: highlight
-                    ? (value >= 0 ? const Color(0xFF166534) : const Color(0xFFB91C1C))
-                    : null,
+                    ? (value >= 0 ? _ckBurgundy : const Color(0xFFB91C1C))
+                    : const Color(0xFF1E293B),
               ),
             ),
           ],
@@ -504,31 +629,46 @@ class _CentralKitchenPnLTabState extends State<CentralKitchenPnLTab> {
       children: [
         Wrap(
           spacing: 8,
+          runSpacing: 8,
           children: [
             ChoiceChip(
               label: const Text('اليوم'),
               selected: _preset == 'today',
+              selectedColor: _ckGold.withValues(alpha: 0.45),
               onSelected: (_) { setState(() => _preset = 'today'); _load(); },
             ),
             ChoiceChip(
-              label: const Text('آخر 7 أيام'),
+              label: const Text('الأسبوع'),
               selected: _preset == 'week',
+              selectedColor: _ckGold.withValues(alpha: 0.45),
               onSelected: (_) { setState(() => _preset = 'week'); _load(); },
             ),
             ChoiceChip(
-              label: const Text('هذا الشهر'),
+              label: const Text('الشهر'),
               selected: _preset == 'month',
+              selectedColor: _ckGold.withValues(alpha: 0.45),
               onSelected: (_) { setState(() => _preset = 'month'); _load(); },
             ),
-            OutlinedButton.icon(
+            ChoiceChip(
+              label: Text(
+                _preset == 'custom' && _customFrom != null
+                    ? 'مخصص: $_customFrom → $_customTo'
+                    : 'فترة مخصصة',
+              ),
+              selected: _preset == 'custom',
+              selectedColor: _ckGold.withValues(alpha: 0.45),
+              onSelected: (_) => _pickCustomRange(),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: _ckBurgundy),
               onPressed: _addExpense,
               icon: const Icon(Icons.add),
-              label: const Text('مصروف تشغيل'),
+              label: const Text('مصروف / هالك'),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        if (_loading) const LinearProgressIndicator()
+        if (_loading) const LinearProgressIndicator(color: _ckGold)
         else if (_pnl == null)
           const Text('تعذر تحميل الأرباح والخسائر')
         else ...[
@@ -538,11 +678,16 @@ class _CentralKitchenPnLTabState extends State<CentralKitchenPnLTab> {
           _metric('مستحق للموردين (حالي)', _pnl!.supplierDue),
           _metric('صافي الربح / الخسارة', _pnl!.net, highlight: true),
           Card(
+            color: _ckBurgundy,
             child: ListTile(
-              title: const Text('هامش الربح'),
+              title: const Text('هامش الربح', style: TextStyle(color: Colors.white)),
               trailing: Text(
                 '${_pnl!.marginPct.toStringAsFixed(1)}%',
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 22,
+                  color: _ckGold,
+                ),
               ),
             ),
           ),
