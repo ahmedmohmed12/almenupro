@@ -165,7 +165,9 @@ class _AdminExpensesPanelState extends State<AdminExpensesPanel> {
     final created = await showModalBottomSheet<ExpenseRecord>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => const _ExpenseEditorSheet(),
+      builder: (context) => _ExpenseEditorSheet(
+        onOpenSupplierInvoice: _openSupplierPurchaseInvoice,
+      ),
     );
     if (created == null) return;
     try {
@@ -319,7 +321,9 @@ class _AdminExpensesPanelState extends State<AdminExpensesPanel> {
 }
 
 class _ExpenseEditorSheet extends StatefulWidget {
-  const _ExpenseEditorSheet();
+  const _ExpenseEditorSheet({required this.onOpenSupplierInvoice});
+
+  final Future<void> Function() onOpenSupplierInvoice;
 
   @override
   State<_ExpenseEditorSheet> createState() => _ExpenseEditorSheetState();
@@ -364,7 +368,6 @@ class _ExpenseEditorSheetState extends State<_ExpenseEditorSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final panel = context.findAncestorStateOfType<_AdminExpensesPanelState>();
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: DraggableScrollableSheet(
@@ -405,15 +408,22 @@ class _ExpenseEditorSheetState extends State<_ExpenseEditorSheet> {
                 ),
                 const SizedBox(height: 12),
                 FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: InventoryTheme.burgundy),
-                  onPressed: panel == null
-                      ? null
-                      : () async {
-                          Navigator.pop(context);
-                          await panel._openSupplierPurchaseInvoice();
-                        },
-                  icon: const Icon(Icons.receipt_long_outlined),
-                  label: const Text('فاتورة مورد — نموذج موحّد'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: InventoryTheme.burgundy,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(52),
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  ),
+                  onPressed: () async {
+                    final open = widget.onOpenSupplierInvoice;
+                    Navigator.pop(context);
+                    await open();
+                  },
+                  icon: const Icon(Icons.receipt_long_outlined, color: Colors.white),
+                  label: const Text(
+                    'فاتورة مورد — نموذج موحّد',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                  ),
                 ),
               ] else ...[
                 TextField(
