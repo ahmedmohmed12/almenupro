@@ -11,6 +11,7 @@ import '../../utils/inventory_uom.dart';
 import 'admin_breakpoints.dart';
 import 'admin_responsive_layout.dart';
 import 'central_kitchen/admin_central_kitchen_ops_tabs.dart';
+import 'central_kitchen/central_kitchen_selling_price_advisor.dart';
 
 class _CkRecipeDraft {
   _CkRecipeDraft({required this.rawId, required this.qty});
@@ -948,6 +949,16 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
             action: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                IconButton(
+                  tooltip: 'مستشار سعر البيع',
+                  onPressed: () => showCentralKitchenSellingPriceAdvisor(
+                    context: context,
+                    restaurantId: _restaurantId,
+                    product: product,
+                    onState: _applyState,
+                  ),
+                  icon: const Icon(Icons.price_check_outlined),
+                ),
                 IconButton(
                   onPressed: () => _editProduct(product),
                   icon: const Icon(Icons.edit_outlined),
