@@ -974,6 +974,7 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                     context: context,
                     restaurantId: _restaurantId,
                     product: product,
+                    kitchenState: _state,
                     onState: _applyState,
                   ),
                   icon: const Icon(Icons.price_check_outlined),

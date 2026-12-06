@@ -9,17 +9,94 @@ enum _OpexMode { none, perUnit, percentOfSales }
 
 enum _OpexPercentSource { manual, fromMonth }
 
+class _RecipeCostBreakdown {
+  const _RecipeCostBreakdown({
+    required this.doughCost,
+    required this.rawCost,
+  });
+
+  final double doughCost;
+  final double rawCost;
+
+  double get total => doughCost + rawCost;
+}
+
+_RecipeCostBreakdown computeRecipeUnitCost({
+  required List<CentralKitchenRecipeLine> recipe,
+  required List<CentralKitchenRawMaterial> rawMaterials,
+  required List<CentralKitchenDoughBatch> doughBatches,
+}) {
+  final rawById = {for (final r in rawMaterials) r.id: r};
+  final batchById = {for (final b in doughBatches) b.id: b};
+  var dough = 0.0;
+  var raw = 0.0;
+  for (final line in recipe) {
+    if (line.qtyPerUnit <= 0) continue;
+    if (line.isDough && line.doughBatchId != null && line.doughBatchId!.isNotEmpty) {
+      final batch = batchById[line.doughBatchId];
+      if (batch != null && batch.totalYieldQty > 0) {
+        final perUnit = batch.costPerYieldUnit > 0
+            ? batch.costPerYieldUnit
+            : (batch.totalCost / batch.totalYieldQty);
+        dough += perUnit * line.qtyPerUnit;
+      }
+      continue;
+    }
+    if (line.rawMaterialId.isEmpty) continue;
+    final material = rawById[line.rawMaterialId];
+    if (material == null) continue;
+    raw += material.unitCostPerRecipeUom * line.qtyPerUnit;
+  }
+  return _RecipeCostBreakdown(
+    doughCost: double.parse(dough.toStringAsFixed(3)),
+    rawCost: double.parse(raw.toStringAsFixed(3)),
+  );
+}
+
+void _fillMaterialCostFromRecipe({
+  required TextEditingController materialCostCtrl,
+  required CentralKitchenProduct product,
+  required List<CentralKitchenRawMaterial> rawMaterials,
+  required List<CentralKitchenDoughBatch> doughBatches,
+  required void Function(_RecipeCostBreakdown) onBreakdown,
+}) {
+  final breakdown = computeRecipeUnitCost(
+    recipe: product.recipe,
+    rawMaterials: rawMaterials,
+    doughBatches: doughBatches,
+  );
+  onBreakdown(breakdown);
+  final cost = breakdown.total > 0.0005 ? breakdown.total : product.unitCost;
+  if (cost > 0.0005) {
+    materialCostCtrl.text = cost.toStringAsFixed(3);
+  }
+}
+
 /// مستشار سعر البيع — منفصل عن نافذة إضافة/تعديل المنتج.
 Future<void> showCentralKitchenSellingPriceAdvisor({
   required BuildContext context,
   required String restaurantId,
   required CentralKitchenProduct product,
   required ValueChanged<CentralKitchenState> onState,
+  CentralKitchenState? kitchenState,
 }) async {
+  final rawMaterials = kitchenState?.rawMaterials ?? const <CentralKitchenRawMaterial>[];
+  final doughBatches = kitchenState?.doughBatches ?? const <CentralKitchenDoughBatch>[];
+  final liveProduct = kitchenState?.products
+          .cast<CentralKitchenProduct?>()
+          .firstWhere((p) => p?.id == product.id, orElse: () => null) ??
+      product;
+
   var opexMode = _OpexMode.none;
   var opexPercentSource = _OpexPercentSource.manual;
-  final materialCostCtrl = TextEditingController(
-    text: product.unitCost > 0 ? product.unitCost.toStringAsFixed(3) : '',
+  final materialCostCtrl = TextEditingController();
+  var costBreakdown = const _RecipeCostBreakdown(doughCost: 0, rawCost: 0);
+  _fillMaterialCostFromRecipe(
+    materialCostCtrl: materialCostCtrl,
+    product: liveProduct,
+    rawMaterials: rawMaterials,
+    doughBatches: doughBatches,
+    onBreakdown: (b) => costBreakdown = b,
   );
   final opexPerUnitCtrl = TextEditingController();
   final opexPercentCtrl = TextEditingController(text: '20');
@@ -104,7 +181,7 @@ Future<void> showCentralKitchenSellingPriceAdvisor({
         }
 
         return AlertDialog(
-          title: Text('مستشار سعر البيع — ${product.name}'),
+          title: Text('مستشار سعر البيع — ${liveProduct.name}'),
           content: SizedBox(
             width: 460,
             child: SingleChildScrollView(
@@ -118,14 +195,40 @@ Future<void> showCentralKitchenSellingPriceAdvisor({
                     inputFormatters: [
                       FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
                     ],
-                    decoration: InputDecoration(
+                    decoration: const InputDecoration(
                       labelText: 'تكلفة الخامات للوحدة (د.ك)',
-                      border: const OutlineInputBorder(),
-                      helperText: product.recipe.any((r) => r.isDough)
-                          ? 'تشمل تكلفة العجنة من الوصفة + بقية المكونات'
-                          : 'من الوصفة أو إدخال يدوي',
+                      border: OutlineInputBorder(),
+                      helperText: 'محسوبة من الوصفة — يمكن تعديلها يدوياً للتجربة',
                     ),
                     onChanged: (_) => setLocal(() {}),
+                  ),
+                  if (costBreakdown.total > 0.0005 || liveProduct.recipe.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 4),
+                      child: Text(
+                        'من الوصفة: عجنة ${costBreakdown.doughCost.toStringAsFixed(3)} د.ك · '
+                        'مواد أخرى ${costBreakdown.rawCost.toStringAsFixed(3)} د.ك · '
+                        'الإجمالي ${costBreakdown.total.toStringAsFixed(3)} د.ك',
+                        style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                      ),
+                    ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: liveProduct.recipe.isEmpty
+                          ? null
+                          : () => setLocal(() {
+                                _fillMaterialCostFromRecipe(
+                                  materialCostCtrl: materialCostCtrl,
+                                  product: liveProduct,
+                                  rawMaterials: rawMaterials,
+                                  doughBatches: doughBatches,
+                                  onBreakdown: (b) => costBreakdown = b,
+                                );
+                              }),
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('إعادة الحساب من الوصفة'),
+                    ),
                   ),
                   const SizedBox(height: 12),
                   const Text(
@@ -271,7 +374,7 @@ Future<void> showCentralKitchenSellingPriceAdvisor({
                               style: const TextStyle(fontWeight: FontWeight.w600),
                             ),
                             Text(
-                              'الحالي: ${product.unitPrice.toStringAsFixed(3)} د.ك',
+                              'الحالي: ${liveProduct.unitPrice.toStringAsFixed(3)} د.ك',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: Color(0xFF64748B),
@@ -295,17 +398,10 @@ Future<void> showCentralKitchenSellingPriceAdvisor({
                       try {
                         final next = await ApiService.instance.saveCentralKitchenProduct(
                           restaurantId: restaurantId,
-                          id: product.id,
-                          name: product.name,
+                          id: liveProduct.id,
+                          name: liveProduct.name,
                           unitPrice: suggestedPrice!,
-                          recipe: product.recipe
-                              .map(
-                                (r) => {
-                                  'rawMaterialId': r.rawMaterialId,
-                                  'qtyPerUnit': r.qtyPerUnit,
-                                },
-                              )
-                              .toList(),
+                          recipe: liveProduct.recipe.map((r) => r.toJson()).toList(),
                         );
                         if (ctx.mounted) Navigator.pop(ctx);
                         onState(next);

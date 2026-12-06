@@ -319,10 +319,16 @@ Future<void> showCentralKitchenDoughBatchTool({
                       );
                   if (product == null) return;
                   Navigator.pop(ctx);
+                  // onState may have run; parent holds latest state — caller should pass refreshed state when opening advisor after batch save.
+                  final fresh = state.products.firstWhere(
+                    (p) => p.id == pid,
+                    orElse: () => product,
+                  );
                   await showCentralKitchenSellingPriceAdvisor(
                     context: context,
                     restaurantId: restaurantId,
-                    product: state.products.firstWhere((p) => p.id == pid, orElse: () => product),
+                    product: fresh,
+                    kitchenState: state,
                     onState: onState,
                   );
                 },
