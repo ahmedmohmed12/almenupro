@@ -3352,6 +3352,9 @@ class ApiService {
     String? prepItemId,
     String? doughBatchId,
     double batches = 1,
+    double? totalYieldQty,
+    List<Map<String, dynamic>>? lines,
+    bool saveReference = false,
   }) async {
     final response = await http
         .post(
@@ -3364,6 +3367,9 @@ class ApiService {
             if (prepItemId != null && prepItemId.isNotEmpty) 'prepItemId': prepItemId,
             if (doughBatchId != null && doughBatchId.isNotEmpty) 'doughBatchId': doughBatchId,
             'batches': batches,
+            if (totalYieldQty != null) 'totalYieldQty': totalYieldQty,
+            if (lines != null) 'lines': lines,
+            if (saveReference) 'saveReference': true,
           }),
         )
         .timeout(_fetchTimeout);

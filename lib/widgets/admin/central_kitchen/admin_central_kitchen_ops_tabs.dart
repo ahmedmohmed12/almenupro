@@ -85,7 +85,54 @@ class CentralKitchenInventoryTab extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        if (state.rawShortageRows.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Card(
+            color: const Color(0xFFFFF7ED),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'توقع نواقص الخام (تحضير + تصنيع)',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  ...state.rawShortageRows.take(12).map(
+                        (row) => Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  row.name,
+                                  style: const TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                              Text(
+                                'رصيد ${row.currentQty} ${InventoryUom.labelAr(row.storageUom)} · '
+                                'شراء ${row.suggestedPurchaseQty.toStringAsFixed(2)}',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
+        const Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            'المواد الخام (المشتريات والمخزن)',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+          ),
+        ),
+        const SizedBox(height: 8),
         ...materials.map((r) {
           final depleted = r.currentQty <= 0.0005;
           final lowStock = !depleted && r.minStock > 0 && r.currentQty <= r.minStock;
@@ -123,6 +170,40 @@ class CentralKitchenInventoryTab extends StatelessWidget {
             ),
           );
         }),
+        if (state.prepItems.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          const Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              'المواد المحضّرة (مخزون مستقل)',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...state.prepItems.map(
+            (p) => Card(
+              color: const Color(0xFFE8F5E9),
+              child: ListTile(
+                title: Text('${p.name} · PREP'),
+                subtitle: Text(
+                  'رصيد ${p.currentQty.toStringAsFixed(1)} ${InventoryUom.labelAr(p.recipeUom)} · '
+                  'تكلفة ${p.costPerRecipeUom.toStringAsFixed(6)} د.ك/${InventoryUom.labelAr(p.recipeUom)} · '
+                  'تركيبة مرجعية ${p.lines.length} مكوّن',
+                ),
+                trailing: OutlinedButton(
+                  onPressed: () => showCentralKitchenPrepReproduceDialog(
+                    context: context,
+                    restaurantId: restaurantId,
+                    state: state,
+                    prep: p,
+                    onState: onState,
+                  ),
+                  child: const Text('عجن'),
+                ),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

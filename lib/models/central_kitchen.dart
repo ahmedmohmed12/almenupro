@@ -67,6 +67,67 @@ class CentralKitchenPrepLine {
   }
 }
 
+class CentralKitchenPrepLastProduction {
+  const CentralKitchenPrepLastProduction({
+    required this.totalYieldQty,
+    required this.batches,
+    required this.batchCost,
+    this.lines = const [],
+  });
+
+  final double totalYieldQty;
+  final double batches;
+  final double batchCost;
+  final List<CentralKitchenPrepLine> lines;
+
+  factory CentralKitchenPrepLastProduction.fromJson(Map<String, dynamic> json) {
+    return CentralKitchenPrepLastProduction(
+      totalYieldQty: (json['totalYieldQty'] as num?)?.toDouble() ?? 0,
+      batches: (json['batches'] as num?)?.toDouble() ?? 1,
+      batchCost: (json['batchCost'] as num?)?.toDouble() ?? 0,
+      lines: (json['lines'] as List<dynamic>? ?? [])
+          .whereType<Map>()
+          .map((e) => CentralKitchenPrepLine.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+    );
+  }
+}
+
+class CentralKitchenRawShortageRow {
+  const CentralKitchenRawShortageRow({
+    required this.rawMaterialId,
+    required this.name,
+    required this.currentQty,
+    required this.minStock,
+    required this.suggestedPurchaseQty,
+    this.storageUom = 'kg',
+    this.demandFromPrepRecipe = 0,
+    this.demandFromProductRecipes = 0,
+  });
+
+  final String rawMaterialId;
+  final String name;
+  final double currentQty;
+  final double minStock;
+  final double suggestedPurchaseQty;
+  final String storageUom;
+  final double demandFromPrepRecipe;
+  final double demandFromProductRecipes;
+
+  factory CentralKitchenRawShortageRow.fromJson(Map<String, dynamic> json) {
+    return CentralKitchenRawShortageRow(
+      rawMaterialId: json['rawMaterialId']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      currentQty: (json['currentQty'] as num?)?.toDouble() ?? 0,
+      minStock: (json['minStock'] as num?)?.toDouble() ?? 0,
+      suggestedPurchaseQty: (json['suggestedPurchaseQty'] as num?)?.toDouble() ?? 0,
+      storageUom: json['storageUom']?.toString() ?? 'kg',
+      demandFromPrepRecipe: (json['demandFromPrepRecipe'] as num?)?.toDouble() ?? 0,
+      demandFromProductRecipes: (json['demandFromProductRecipes'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
 class CentralKitchenPrepItem {
   const CentralKitchenPrepItem({
     required this.id,
@@ -79,6 +140,7 @@ class CentralKitchenPrepItem {
     this.doughBatchId,
     this.currentQty = 0,
     this.lines = const [],
+    this.lastProduction,
   });
 
   final String id;
@@ -91,6 +153,20 @@ class CentralKitchenPrepItem {
   final String? doughBatchId;
   final double currentQty;
   final List<CentralKitchenPrepLine> lines;
+  final CentralKitchenPrepLastProduction? lastProduction;
+
+  /// مكونات آخر تحضير، وإلا التركيبة المرجعية المحفوظة.
+  List<CentralKitchenPrepLine> get reproduceLines {
+    if (lastProduction != null && lastProduction!.lines.isNotEmpty) {
+      return lastProduction!.lines;
+    }
+    return lines;
+  }
+
+  double get reproduceYieldQty =>
+      lastProduction != null && lastProduction!.totalYieldQty > 0
+          ? lastProduction!.totalYieldQty
+          : totalYieldQty;
 
   static double qtyInRecipeUom({
     required CentralKitchenPrepItem prep,
@@ -141,6 +217,11 @@ class CentralKitchenPrepItem {
           .whereType<Map>()
           .map((e) => CentralKitchenPrepLine.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
+      lastProduction: json['lastProduction'] is Map
+          ? CentralKitchenPrepLastProduction.fromJson(
+              Map<String, dynamic>.from(json['lastProduction'] as Map),
+            )
+          : null,
     );
   }
 }
@@ -632,6 +713,7 @@ class CentralKitchenState {
     this.prepItems = const [],
     this.operatingExpenses = const [],
     this.stockAlertCount = 0,
+    this.rawShortageRows = const [],
   });
 
   final List<CentralKitchenProduct> products;
@@ -646,6 +728,7 @@ class CentralKitchenState {
   final List<CentralKitchenPrepItem> prepItems;
   final List<CentralKitchenOperatingExpense> operatingExpenses;
   final int stockAlertCount;
+  final List<CentralKitchenRawShortageRow> rawShortageRows;
 
   factory CentralKitchenState.fromJson(Map<String, dynamic> json) {
     List<T> mapList<T>(String key, T Function(Map<String, dynamic>) fromJson) {
@@ -658,6 +741,8 @@ class CentralKitchenState {
 
     final alerts = json['stockAlerts'];
     final alertCount = alerts is Map ? (alerts['count'] as num?)?.toInt() ?? 0 : 0;
+    final shortagePlan = json['rawShortagePlan'];
+    final shortageItems = shortagePlan is Map ? shortagePlan['items'] : null;
 
     return CentralKitchenState(
       products: mapList('products', CentralKitchenProduct.fromJson),
@@ -672,6 +757,12 @@ class CentralKitchenState {
       prepItems: mapList('prepItems', CentralKitchenPrepItem.fromJson),
       operatingExpenses: mapList('operatingExpenses', CentralKitchenOperatingExpense.fromJson),
       stockAlertCount: alertCount,
+      rawShortageRows: shortageItems is List
+          ? shortageItems
+              .whereType<Map>()
+              .map((r) => CentralKitchenRawShortageRow.fromJson(Map<String, dynamic>.from(r)))
+              .toList()
+          : const [],
     );
   }
 }
