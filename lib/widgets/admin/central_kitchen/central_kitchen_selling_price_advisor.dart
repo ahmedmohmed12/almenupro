@@ -118,10 +118,12 @@ Future<void> showCentralKitchenSellingPriceAdvisor({
                     inputFormatters: [
                       FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
                     ],
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'تكلفة الخامات للوحدة (د.ك)',
-                      border: OutlineInputBorder(),
-                      helperText: 'من الوصفة أو إدخال يدوي',
+                      border: const OutlineInputBorder(),
+                      helperText: product.recipe.any((r) => r.isDough)
+                          ? 'تشمل تكلفة العجنة من الوصفة + بقية المكونات'
+                          : 'من الوصفة أو إدخال يدوي',
                     ),
                     onChanged: (_) => setLocal(() {}),
                   ),

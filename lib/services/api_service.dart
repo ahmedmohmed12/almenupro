@@ -3292,6 +3292,50 @@ class ApiService {
     return _centralKitchenStateFromResponse(response);
   }
 
+  Future<CentralKitchenState> saveCentralKitchenDoughBatch({
+    String? restaurantId,
+    String? id,
+    required String name,
+    required double totalYieldQty,
+    required List<Map<String, dynamic>> lines,
+    List<Map<String, dynamic>>? allocations,
+    String yieldUom = 'g',
+  }) async {
+    final response = await http
+        .post(
+          _uri('/central-kitchen/dough-batches', _restaurantQuery(restaurantId: restaurantId)),
+          headers: _jsonHeaders,
+          body: jsonEncode({
+            if (id != null && id.isNotEmpty) 'id': id,
+            'name': name,
+            'totalYieldQty': totalYieldQty,
+            'yieldUom': yieldUom,
+            'lines': lines,
+            if (allocations != null) 'allocations': allocations,
+          }),
+        )
+        .timeout(_fetchTimeout);
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<CentralKitchenState> applyCentralKitchenDoughBatch({
+    String? restaurantId,
+    required String batchId,
+    required List<Map<String, dynamic>> allocations,
+  }) async {
+    final response = await http
+        .post(
+          _uri(
+            '/central-kitchen/dough-batches/apply',
+            _restaurantQuery(restaurantId: restaurantId),
+          ),
+          headers: _jsonHeaders,
+          body: jsonEncode({'batchId': batchId, 'allocations': allocations}),
+        )
+        .timeout(_fetchTimeout);
+    return _centralKitchenStateFromResponse(response);
+  }
+
   Future<CentralKitchenState> deleteCentralKitchenProduct({
     String? restaurantId,
     required String productId,

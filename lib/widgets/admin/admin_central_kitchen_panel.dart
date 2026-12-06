@@ -11,6 +11,7 @@ import '../../utils/inventory_uom.dart';
 import 'admin_breakpoints.dart';
 import 'admin_responsive_layout.dart';
 import 'central_kitchen/admin_central_kitchen_ops_tabs.dart';
+import 'central_kitchen/central_kitchen_dough_batch_tool.dart';
 import 'central_kitchen/central_kitchen_selling_price_advisor.dart';
 
 class _CkRecipeDraft {
@@ -264,13 +265,16 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
     if (ok != true) return;
     final price = double.tryParse(priceCtrl.text.replaceAll(',', '.'));
     if (price == null || price <= 0) return;
-    final recipe = recipeLines
-        .map((line) => {
-              'rawMaterialId': line.rawId,
-              'qtyPerUnit': double.tryParse(line.qty.text.replaceAll(',', '.')) ?? 0,
-            })
-        .where((row) => (row['qtyPerUnit'] as num) > 0)
-        .toList();
+    final existingDough = product?.recipe.where((r) => r.isDough).toList() ?? const [];
+    final recipe = [
+      ...existingDough.map((r) => r.toJson()),
+      ...recipeLines
+          .map((line) => {
+                'rawMaterialId': line.rawId,
+                'qtyPerUnit': double.tryParse(line.qty.text.replaceAll(',', '.')) ?? 0,
+              })
+          .where((row) => (row['qtyPerUnit'] as num) > 0),
+    ];
     final state = await ApiService.instance.saveCentralKitchenProduct(
       restaurantId: _restaurantId,
       id: product?.id,
@@ -932,13 +936,28 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FilledButton.icon(
-            onPressed: () => _editProduct(),
-            icon: const Icon(Icons.add),
-            label: const Text('منتج جديد'),
-          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: () => _editProduct(),
+              icon: const Icon(Icons.add),
+              label: const Text('منتج جديد'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _state == null
+                  ? null
+                  : () => showCentralKitchenDoughBatchTool(
+                        context: context,
+                        restaurantId: _restaurantId,
+                        state: _state!,
+                        onState: _applyState,
+                      ),
+              icon: const Icon(Icons.bakery_dining_outlined),
+              label: const Text('تجميع العجنة'),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         ...products.map(
