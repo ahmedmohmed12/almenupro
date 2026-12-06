@@ -44,6 +44,29 @@ class CentralKitchenRecipeLine {
   }
 }
 
+class CentralKitchenPrepLine {
+  const CentralKitchenPrepLine({
+    required this.rawMaterialId,
+    required this.name,
+    required this.qty,
+    required this.lineCost,
+  });
+
+  final String rawMaterialId;
+  final String name;
+  final double qty;
+  final double lineCost;
+
+  factory CentralKitchenPrepLine.fromJson(Map<String, dynamic> json) {
+    return CentralKitchenPrepLine(
+      rawMaterialId: json['rawMaterialId']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      qty: (json['qty'] as num?)?.toDouble() ?? 0,
+      lineCost: (json['lineCost'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
 class CentralKitchenPrepItem {
   const CentralKitchenPrepItem({
     required this.id,
@@ -54,6 +77,8 @@ class CentralKitchenPrepItem {
     this.yieldUom = 'g',
     this.recipeUom = 'g',
     this.doughBatchId,
+    this.currentQty = 0,
+    this.lines = const [],
   });
 
   final String id;
@@ -64,6 +89,8 @@ class CentralKitchenPrepItem {
   final String yieldUom;
   final String recipeUom;
   final String? doughBatchId;
+  final double currentQty;
+  final List<CentralKitchenPrepLine> lines;
 
   static double qtyInRecipeUom({
     required CentralKitchenPrepItem prep,
@@ -109,6 +136,11 @@ class CentralKitchenPrepItem {
       yieldUom: json['yieldUom']?.toString() ?? recipeUom,
       recipeUom: recipeUom,
       doughBatchId: json['doughBatchId']?.toString(),
+      currentQty: (json['currentQty'] as num?)?.toDouble() ?? 0,
+      lines: (json['lines'] as List<dynamic>? ?? [])
+          .whereType<Map>()
+          .map((e) => CentralKitchenPrepLine.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
     );
   }
 }

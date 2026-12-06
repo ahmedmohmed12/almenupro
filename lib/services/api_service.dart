@@ -3300,6 +3300,8 @@ class ApiService {
     required List<Map<String, dynamic>> lines,
     List<Map<String, dynamic>>? allocations,
     String yieldUom = 'g',
+    bool produceStock = false,
+    double batches = 1,
   }) async {
     final response = await http
         .post(
@@ -3312,6 +3314,56 @@ class ApiService {
             'yieldUom': yieldUom,
             'lines': lines,
             if (allocations != null) 'allocations': allocations,
+            if (produceStock) 'produceStock': true,
+            if (produceStock) 'batches': batches,
+          }),
+        )
+        .timeout(_fetchTimeout);
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<CentralKitchenState> saveCentralKitchenPrepItem({
+    String? restaurantId,
+    String? id,
+    required String name,
+    required double totalYieldQty,
+    required List<Map<String, dynamic>> lines,
+    String recipeUom = 'g',
+  }) async {
+    final response = await http
+        .post(
+          _uri('/central-kitchen/prep-items', _restaurantQuery(restaurantId: restaurantId)),
+          headers: _jsonHeaders,
+          body: jsonEncode({
+            if (id != null && id.isNotEmpty) 'id': id,
+            'name': name,
+            'totalYieldQty': totalYieldQty,
+            'recipeUom': recipeUom,
+            'yieldUom': recipeUom,
+            'lines': lines,
+          }),
+        )
+        .timeout(_fetchTimeout);
+    return _centralKitchenStateFromResponse(response);
+  }
+
+  Future<CentralKitchenState> produceCentralKitchenPrepBatch({
+    String? restaurantId,
+    String? prepItemId,
+    String? doughBatchId,
+    double batches = 1,
+  }) async {
+    final response = await http
+        .post(
+          _uri(
+            '/central-kitchen/prep-items/produce',
+            _restaurantQuery(restaurantId: restaurantId),
+          ),
+          headers: _jsonHeaders,
+          body: jsonEncode({
+            if (prepItemId != null && prepItemId.isNotEmpty) 'prepItemId': prepItemId,
+            if (doughBatchId != null && doughBatchId.isNotEmpty) 'doughBatchId': doughBatchId,
+            'batches': batches,
           }),
         )
         .timeout(_fetchTimeout);

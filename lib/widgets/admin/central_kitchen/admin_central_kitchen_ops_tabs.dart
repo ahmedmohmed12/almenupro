@@ -5,6 +5,7 @@ import '../../../theme/app_theme.dart';
 import '../../../utils/inventory_uom.dart';
 import '../inventory/inventory_theme.dart';
 import 'central_kitchen_inventory_forms.dart';
+import 'central_kitchen_prep_items_tool.dart';
 
 const _ckBurgundy = AppTheme.brandMaroon;
 const _ckGold = AppTheme.brandOrange;
@@ -60,17 +61,29 @@ class CentralKitchenInventoryTab extends StatelessWidget {
               ),
             ),
           ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FilledButton.icon(
-            onPressed: () => _editRaw(context),
-            style: FilledButton.styleFrom(
-              backgroundColor: InventoryTheme.accent,
-              foregroundColor: Colors.black87,
+        Row(
+          children: [
+            FilledButton.icon(
+              onPressed: () => _editRaw(context),
+              style: FilledButton.styleFrom(
+                backgroundColor: InventoryTheme.accent,
+                foregroundColor: Colors.black87,
+              ),
+              icon: const Icon(Icons.egg_alt_outlined),
+              label: const Text('إضافة مادة خام'),
             ),
-            icon: const Icon(Icons.egg_alt_outlined),
-            label: const Text('إضافة مادة خام'),
-          ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: () => showCentralKitchenPrepItemsPanel(
+                context: context,
+                restaurantId: restaurantId,
+                state: state,
+                onState: onState,
+              ),
+              icon: const Icon(Icons.soup_kitchen_outlined),
+              label: const Text('المواد المحضّرة'),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         ...materials.map((r) {

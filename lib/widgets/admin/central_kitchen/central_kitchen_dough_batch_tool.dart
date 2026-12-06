@@ -249,6 +249,45 @@ Future<void> showCentralKitchenDoughBatchTool({
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            OutlinedButton(
+              onPressed: ingredients.isEmpty || yieldQty <= 0
+                  ? null
+                  : () async {
+                      try {
+                        final lines = <Map<String, dynamic>>[];
+                        for (final line in ingredients) {
+                          if (line.rawId == null) continue;
+                          final q = double.tryParse(line.qty.text.replaceAll(',', '.')) ?? 0;
+                          if (q <= 0) continue;
+                          lines.add({'rawMaterialId': line.rawId, 'qty': q});
+                        }
+                        if (lines.isEmpty) throw Exception('أضف مواد الخام');
+                        final next = await ApiService.instance.saveCentralKitchenDoughBatch(
+                          restaurantId: restaurantId,
+                          id: savedBatchId,
+                          name: nameCtrl.text.trim(),
+                          totalYieldQty: yieldQty,
+                          lines: lines,
+                          produceStock: true,
+                        );
+                        savedBatchId = next.doughBatches.isNotEmpty
+                            ? next.doughBatches.first.id
+                            : savedBatchId;
+                        onState(next);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('تم تفعيل دفعة العجنة وإضافة رصيد المادة المحضّرة')),
+                          );
+                        }
+                      } catch (error) {
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('$error')));
+                        }
+                      }
+                    },
+              child: const Text('تفعيل الدفعة (خصم مخزون)'),
+            ),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: InventoryTheme.burgundy),
               onPressed: ingredients.isEmpty || yieldQty <= 0
@@ -319,7 +358,6 @@ Future<void> showCentralKitchenDoughBatchTool({
                       );
                   if (product == null) return;
                   Navigator.pop(ctx);
-                  // onState may have run; parent holds latest state — caller should pass refreshed state when opening advisor after batch save.
                   final fresh = state.products.firstWhere(
                     (p) => p.id == pid,
                     orElse: () => product,

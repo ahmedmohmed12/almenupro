@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../models/central_kitchen.dart';
+import '../../../utils/inventory_uom.dart';
 import '../../../services/api_service.dart';
 import '../inventory/inventory_theme.dart';
 
@@ -73,6 +74,91 @@ _RecipeCostBreakdown computeRecipeUnitCost({
   );
 }
 
+class _RecipeLineCostDetail {
+  const _RecipeLineCostDetail({
+    required this.label,
+    required this.qtyText,
+    required this.cost,
+  });
+
+  final String label;
+  final String qtyText;
+  final double cost;
+}
+
+List<_RecipeLineCostDetail> recipeLineCostDetails({
+  required List<CentralKitchenRecipeLine> recipe,
+  required List<CentralKitchenRawMaterial> rawMaterials,
+  required List<CentralKitchenDoughBatch> doughBatches,
+  List<CentralKitchenPrepItem> prepItems = const [],
+}) {
+  final rawById = {for (final r in rawMaterials) r.id: r};
+  final batchById = {for (final b in doughBatches) b.id: b};
+  final prepById = {for (final p in prepItems) p.id: p};
+  final rows = <_RecipeLineCostDetail>[];
+  for (final line in recipe) {
+    if (line.qtyPerUnit <= 0) continue;
+    if (line.isPrep && line.prepItemId != null) {
+      final prep = prepById[line.prepItemId];
+      if (prep == null) continue;
+      final uom = line.consumptionUom ?? prep.recipeUom;
+      final cost = prep.lineCost(line.qtyPerUnit, uom);
+      rows.add(
+        _RecipeLineCostDetail(
+          label: line.prepItemName ?? prep.name,
+          qtyText:
+              '${line.qtyPerUnit} ${InventoryUom.labelAr(uom)} (محضّر)',
+          cost: cost,
+        ),
+      );
+      continue;
+    }
+    if (line.isDough && line.doughBatchId != null) {
+      final prep = prepItems.cast<CentralKitchenPrepItem?>().firstWhere(
+            (p) => p?.doughBatchId == line.doughBatchId,
+            orElse: () => null,
+          );
+      if (prep != null) {
+        final uom = line.consumptionUom ?? 'g';
+        rows.add(
+          _RecipeLineCostDetail(
+            label: prep.name,
+            qtyText: '${line.qtyPerUnit} ${InventoryUom.labelAr(uom)}',
+            cost: prep.lineCost(line.qtyPerUnit, uom),
+          ),
+        );
+        continue;
+      }
+      final batch = batchById[line.doughBatchId];
+      if (batch != null) {
+        final per = batch.costPerYieldUnit > 0
+            ? batch.costPerYieldUnit
+            : (batch.totalYieldQty > 0 ? batch.totalCost / batch.totalYieldQty : 0);
+        rows.add(
+          _RecipeLineCostDetail(
+            label: line.doughBatchName ?? batch.name,
+            qtyText: '${line.qtyPerUnit} ${InventoryUom.labelAr(batch.yieldUom)}',
+            cost: per * line.qtyPerUnit,
+          ),
+        );
+      }
+      continue;
+    }
+    if (line.rawMaterialId.isEmpty) continue;
+    final material = rawById[line.rawMaterialId];
+    if (material == null) continue;
+    rows.add(
+      _RecipeLineCostDetail(
+        label: material.name,
+        qtyText:
+            '${line.qtyPerUnit} ${InventoryUom.labelAr(material.recipeUom)}',
+        cost: material.unitCostPerRecipeUom * line.qtyPerUnit,
+      ),
+    );
+  }
+  return rows;
+}
+
 void _fillMaterialCostFromRecipe({
   required TextEditingController materialCostCtrl,
   required CentralKitchenProduct product,
@@ -114,6 +200,12 @@ Future<void> showCentralKitchenSellingPriceAdvisor({
   var opexPercentSource = _OpexPercentSource.manual;
   final materialCostCtrl = TextEditingController();
   var costBreakdown = const _RecipeCostBreakdown(doughCost: 0, rawCost: 0);
+  var recipeDetails = recipeLineCostDetails(
+    recipe: liveProduct.recipe,
+    rawMaterials: rawMaterials,
+    doughBatches: doughBatches,
+    prepItems: prepItems,
+  );
   _fillMaterialCostFromRecipe(
     materialCostCtrl: materialCostCtrl,
     product: liveProduct,
@@ -236,12 +328,60 @@ Future<void> showCentralKitchenSellingPriceAdvisor({
                         style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
                       ),
                     ),
+                  if (recipeDetails.isNotEmpty)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'تفصيل مكونات الوصفة',
+                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                          ),
+                          const SizedBox(height: 4),
+                          ...recipeDetails.map(
+                            (row) => Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${row.label} · ${row.qtyText}',
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                  ),
+                                  Text(
+                                    '${row.cost.toStringAsFixed(3)} د.ك',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: TextButton.icon(
                       onPressed: liveProduct.recipe.isEmpty
                           ? null
                           : () => setLocal(() {
+                                recipeDetails = recipeLineCostDetails(
+                                  recipe: liveProduct.recipe,
+                                  rawMaterials: rawMaterials,
+                                  doughBatches: doughBatches,
+                                  prepItems: prepItems,
+                                );
                                 _fillMaterialCostFromRecipe(
                                   materialCostCtrl: materialCostCtrl,
                                   product: liveProduct,
