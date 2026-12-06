@@ -118,10 +118,36 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
     if (recipeLines.isEmpty && raws.isNotEmpty) {
       recipeLines.add(_CkRecipeDraft(rawId: raws.first.id, qty: TextEditingController(text: '1')));
     }
+
+    double recipeUnitCost(List<_CkRecipeDraft> lines) {
+      var total = 0.0;
+      for (final line in lines) {
+        CentralKitchenRawMaterial? raw;
+        for (final r in raws) {
+          if (r.id == line.rawId) {
+            raw = r;
+            break;
+          }
+        }
+        if (raw == null) continue;
+        final q = double.tryParse(line.qty.text.replaceAll(',', '.')) ?? 0;
+        if (q <= 0) continue;
+        total += q * raw.unitCostPerRecipeUom;
+      }
+      return total;
+    }
+
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
+        builder: (ctx, setLocal) {
+          final unitCostPreview = recipeUnitCost(recipeLines);
+          final pricePreview = double.tryParse(priceCtrl.text.replaceAll(',', '.')) ?? 0;
+          final marginPreview = pricePreview > 0
+              ? ((pricePreview - unitCostPreview) / pricePreview) * 100
+              : 0.0;
+
+          return AlertDialog(
           title: Text(product == null ? 'منتج جديد' : 'تعديل المنتج'),
           content: SizedBox(
             width: 420,
@@ -137,45 +163,77 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
                     controller: priceCtrl,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(labelText: 'سعر الصرف للفرع (د.ك)'),
+                    onChanged: (_) => setLocal(() {}),
                   ),
                   const SizedBox(height: 8),
                   const Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Text('مكونات الوصفة (للوحدة)', style: TextStyle(fontWeight: FontWeight.w700)),
                   ),
-                  ...recipeLines.map((line) {
-                    final selected = raws.cast<CentralKitchenRawMaterial?>().firstWhere(
-                          (r) => r!.id == line.rawId,
-                          orElse: () => null,
-                        );
+                  ...recipeLines.asMap().entries.map((entry) {
+                    final index = entry.key;
+                    final line = entry.value;
+                    CentralKitchenRawMaterial? selected;
+                    for (final r in raws) {
+                      if (r.id == line.rawId) {
+                        selected = r;
+                        break;
+                      }
+                    }
                     final uomLabel = selected != null
                         ? InventoryUom.labelAr(selected.recipeUom)
                         : 'وحدة وصفة';
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            value: raws.any((r) => r.id == line.rawId) ? line.rawId : null,
-                            items: raws
-                                .map((r) => DropdownMenuItem(value: r.id, child: Text(r.name)))
-                                .toList(),
-                            onChanged: (v) {
-                              if (v == null) return;
-                              setLocal(() => line.rawId = v);
-                            },
-                            decoration: const InputDecoration(labelText: 'مادة خام'),
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              value: raws.any((r) => r.id == line.rawId) ? line.rawId : null,
+                              items: raws
+                                  .map((r) => DropdownMenuItem(value: r.id, child: Text(r.name)))
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v == null) return;
+                                setLocal(() => line.rawId = v);
+                              },
+                              decoration: const InputDecoration(labelText: 'مادة خام'),
+                            ),
                           ),
-                        ),
-                        Expanded(
-                          child: TextField(
-                            controller: line.qty,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: InputDecoration(labelText: 'كمية / $uomLabel'),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: line.qty,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: InputDecoration(labelText: 'كمية / $uomLabel'),
+                              onChanged: (_) => setLocal(() {}),
+                            ),
                           ),
-                        ),
-                      ],
+                          IconButton(
+                            tooltip: 'حذف المكون',
+                            onPressed: () => setLocal(() {
+                              line.qty.dispose();
+                              recipeLines.removeAt(index);
+                            }),
+                            icon: const Icon(Icons.delete_outline, color: Colors.red),
+                          ),
+                        ],
+                      ),
                     );
                   }),
+                  if (recipeLines.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 8),
+                      child: Text(
+                        'تكلفة الوحدة: ${unitCostPreview.toStringAsFixed(3)} د.ك · '
+                        'هامش: ${marginPreview.toStringAsFixed(1)}%',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ),
                   TextButton.icon(
                     onPressed: raws.isEmpty
                         ? null
@@ -198,7 +256,8 @@ class _AdminCentralKitchenPanelState extends State<AdminCentralKitchenPanel>
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
           ],
-        ),
+        );
+        },
       ),
     );
     if (ok != true) return;
