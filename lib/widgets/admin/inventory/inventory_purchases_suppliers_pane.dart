@@ -220,7 +220,8 @@ class _InventoryPurchasesSuppliersPaneState
     final lines = seedLines ?? [_PurchaseLineDraft()];
     final noteCtrl = TextEditingController();
     final paidCtrl = TextEditingController();
-    var paymentMode = 'full';
+    /// `full` = مدفوعة بالكامل؛ `deferred` = آجل / دفعة جزئية (يُرسَل partial أو credit للـ API).
+    var paymentStatus = 'full';
 
     final saved = await showDialog<bool>(
       context: context,
@@ -386,16 +387,24 @@ class _InventoryPurchasesSuppliersPaneState
                     ),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
-                      value: paymentMode,
-                      decoration: const InputDecoration(labelText: 'طريقة السداد'),
+                      value: paymentStatus,
+                      decoration: const InputDecoration(labelText: 'حالة الدفع'),
                       items: const [
                         DropdownMenuItem(value: 'full', child: Text('مدفوعة بالكامل')),
-                        DropdownMenuItem(value: 'partial', child: Text('دفعة مقدمة / جزئية')),
-                        DropdownMenuItem(value: 'credit', child: Text('آجل (بدون دفعة الآن)')),
+                        DropdownMenuItem(
+                          value: 'deferred',
+                          child: Text('آجل / دفعة جزئية'),
+                        ),
                       ],
-                      onChanged: (v) => setLocal(() => paymentMode = v ?? 'full'),
+                      onChanged: (v) => setLocal(() => paymentStatus = v ?? 'full'),
                     ),
-                    if (paymentMode == 'partial') ...[
+                    if (paymentStatus == 'full') ...[
+                      Text(
+                        'المدفوع: ${invoiceTotal.toStringAsFixed(3)} د.ك — المتبقي من الفاتورة: 0.000 د.ك',
+                        style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+                      ),
+                    ],
+                    if (paymentStatus == 'deferred') ...[
                       TextField(
                         controller: paidCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -403,20 +412,16 @@ class _InventoryPurchasesSuppliersPaneState
                           FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
                         ],
                         decoration: InputDecoration(
-                          labelText: 'مبلغ الدفعة الآن (د.ك)',
-                          hintText: 'أقصى ${invoiceTotal.toStringAsFixed(3)}',
+                          labelText: 'المبلغ المدفوع الآن (د.ك)',
+                          hintText: '0 أو أقل من ${invoiceTotal.toStringAsFixed(3)}',
                         ),
                         onChanged: (_) => setLocal(() {}),
                       ),
                       Text(
-                        'المتبقي على المورد: ${(invoiceTotal - (double.tryParse(paidCtrl.text.replaceAll(',', '.')) ?? 0).clamp(0, invoiceTotal)).toStringAsFixed(3)} د.ك',
+                        'المتبقي من الفاتورة: ${(invoiceTotal - (double.tryParse(paidCtrl.text.replaceAll(',', '.')) ?? 0).clamp(0, invoiceTotal)).toStringAsFixed(3)} د.ك',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ],
-                    if (paymentMode == 'credit')
-                      const Text(
-                        'يُحدَّث المخزون والتكلفة فور الاعتماد؛ المتبقي يُسجَّل مستحقاً على المورد.',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                      ),
                     TextField(
                       controller: noteCtrl,
                       decoration: const InputDecoration(labelText: 'ملاحظات'),
@@ -474,12 +479,28 @@ class _InventoryPurchasesSuppliersPaneState
     try {
       final dateStr =
           '${purchaseDate.year}-${purchaseDate.month.toString().padLeft(2, '0')}-${purchaseDate.day.toString().padLeft(2, '0')}';
+      double invoiceTotal = 0;
+      for (final row in apiLines) {
+        invoiceTotal +=
+            (row['qtyInPurchaseUom'] as num).toDouble() *
+            (row['unitCostInPurchaseUom'] as num).toDouble();
+      }
+      final String paymentMode;
       double? amountPaid;
-      if (paymentMode == 'partial') {
-        amountPaid = double.tryParse(paidCtrl.text.replaceAll(',', '.'));
-        if (amountPaid == null || amountPaid <= 0) {
-          throw Exception('أدخل مبلغ دفعة صالحاً');
+      if (paymentStatus == 'full') {
+        paymentMode = 'full';
+      } else {
+        final parsedPaid = paidCtrl.text.trim().isEmpty
+            ? 0.0
+            : double.tryParse(paidCtrl.text.replaceAll(',', '.'));
+        if (parsedPaid == null || parsedPaid < 0) {
+          throw Exception('أدخل مبلغاً مدفوعاً صالحاً (0 أو أقل من الإجمالي)');
         }
+        if (parsedPaid > invoiceTotal + 0.0005) {
+          throw Exception('المبلغ المدفوع لا يمكن أن يتجاوز إجمالي الفاتورة');
+        }
+        amountPaid = parsedPaid;
+        paymentMode = parsedPaid > 0.0005 ? 'partial' : 'credit';
       }
       final created = await InventoryApiService.instance.createPurchase(
         {
@@ -488,7 +509,7 @@ class _InventoryPurchasesSuppliersPaneState
           'purchaseDate': dateStr,
           'notes': noteCtrl.text.trim(),
           'paymentMode': paymentMode,
-          if (amountPaid != null) 'amountPaid': amountPaid,
+          if (paymentStatus == 'deferred') 'amountPaid': amountPaid ?? 0,
           'lines': apiLines,
         },
         restaurantId: widget.restaurantId,
