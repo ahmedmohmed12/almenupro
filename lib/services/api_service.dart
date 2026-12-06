@@ -3670,11 +3670,16 @@ class ApiService {
   CentralKitchenState _centralKitchenStateFromResponse(http.Response response) {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       try {
-        final body = jsonDecode(response.body);
-        if (body is Map && body['error'] != null) {
-          throw Exception(body['error'].toString());
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['error'] != null) {
+          final msg = decoded['error'].toString().trim();
+          if (msg.isNotEmpty) throw Exception(msg);
         }
-      } catch (_) {}
+      } on Exception {
+        rethrow;
+      } catch (_) {
+        // ignore JSON parse errors
+      }
       throw Exception('فشل الطلب (${response.statusCode})');
     }
     return CentralKitchenState.fromJson(_decodedMap(response));
