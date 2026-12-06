@@ -10,18 +10,16 @@ import 'admin_daily_sales_card.dart';
 import 'admin_food_cost_report_panel.dart';
 import 'admin_profit_loss_card.dart';
 import 'admin_shift_reports_card.dart';
-import 'hr/hr_summary_card.dart';
 import 'manager/admin_manager_reports_panel.dart';
 import 'pos/pos_kitchen_void_liabilities_page.dart';
-import 'admin_cashier_drawer_approvals_live_card.dart';
 import 'admin_wamd_approvals_live_card.dart';
-import 'inventory/admin_inventory_shortage_summary_card.dart';
 
 class AdminAnalyticsReportsPanel extends StatefulWidget {
   const AdminAnalyticsReportsPanel({
     super.key,
     this.onOpenHr,
     this.onOpenInventoryPurchases,
+    this.onOpenCashierDrawerApprovals,
     this.inventoryShortageEnabled = false,
     this.showKitchenVoidTab = false,
   });
@@ -29,6 +27,7 @@ class AdminAnalyticsReportsPanel extends StatefulWidget {
   static const burgundy = Color(0xFF6B1124);
   final VoidCallback? onOpenHr;
   final VoidCallback? onOpenInventoryPurchases;
+  final VoidCallback? onOpenCashierDrawerApprovals;
   final bool inventoryShortageEnabled;
   final bool showKitchenVoidTab;
 
@@ -149,7 +148,9 @@ class _AdminAnalyticsReportsPanelState extends State<AdminAnalyticsReportsPanel>
                 _LiveDesk(
                   onOpenHr: widget.onOpenHr,
                   onOpenInventoryPurchases: widget.onOpenInventoryPurchases,
+                  onOpenCashierDrawerApprovals: widget.onOpenCashierDrawerApprovals,
                   inventoryShortageEnabled: widget.inventoryShortageEnabled,
+                  showKitchenVoidTab: widget.showKitchenVoidTab,
                 ),
                 const SingleChildScrollView(
                   padding: EdgeInsets.all(16),
@@ -229,26 +230,42 @@ class _LiveDesk extends StatelessWidget {
   const _LiveDesk({
     this.onOpenHr,
     this.onOpenInventoryPurchases,
+    this.onOpenCashierDrawerApprovals,
     this.inventoryShortageEnabled = false,
+    this.showKitchenVoidTab = false,
   });
 
   final VoidCallback? onOpenHr;
   final VoidCallback? onOpenInventoryPurchases;
+  final VoidCallback? onOpenCashierDrawerApprovals;
   final bool inventoryShortageEnabled;
+  final bool showKitchenVoidTab;
+
+  void _openKitchenVoidTab(BuildContext context) {
+    if (!showKitchenVoidTab) return;
+    final controller = DefaultTabController.maybeOf(context);
+    if (controller != null && controller.length > 2) {
+      controller.animateTo(2);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        if (onOpenInventoryPurchases != null)
-          AdminInventoryShortageSummaryCard(
-            inventoryEnabled: inventoryShortageEnabled,
-            onOpenPurchases: onOpenInventoryPurchases!,
-          ),
-        HrSummaryCard(onOpen: onOpenHr),
-        const AdminCashierDrawerApprovalsLiveCard(),
         const AdminWamdApprovalsLiveCard(),
-        const Expanded(child: AdminManagerReportsPanel()),
+        Expanded(
+          child: AdminManagerReportsPanel(
+            onOpenRawShortages: onOpenInventoryPurchases,
+            onOpenHr: onOpenHr,
+            onOpenCashierDrawer: onOpenCashierDrawerApprovals,
+            onOpenKitchenVoid: showKitchenVoidTab
+                ? () => _openKitchenVoidTab(context)
+                : null,
+            inventoryShortageEnabled: inventoryShortageEnabled,
+            showKitchenVoidTab: showKitchenVoidTab,
+          ),
+        ),
       ],
     );
   }

@@ -16,7 +16,9 @@ import 'admin_profit_loss_card.dart';
 import 'admin_responsive_layout.dart';
 
 class AdminExpensesPanel extends StatefulWidget {
-  const AdminExpensesPanel({super.key});
+  const AdminExpensesPanel({super.key, this.initialTabIndex = 0});
+
+  final int initialTabIndex;
 
   @override
   State<AdminExpensesPanel> createState() => _AdminExpensesPanelState();
@@ -197,8 +199,10 @@ class _AdminExpensesPanelState extends State<AdminExpensesPanel> {
     final needsSelection = AdminAuthService.instance.isSuperAdmin &&
         !SuperAdminScopeService.instance.hasEffectiveRestaurant;
 
+    final tabIndex = widget.initialTabIndex.clamp(0, 2);
     return DefaultTabController(
       length: 3,
+      initialIndex: tabIndex,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

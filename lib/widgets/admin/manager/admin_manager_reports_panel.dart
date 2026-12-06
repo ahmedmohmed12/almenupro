@@ -8,7 +8,22 @@ import 'manager_owner_mobile_view.dart';
 import 'manager_web_console.dart';
 
 class AdminManagerReportsPanel extends StatefulWidget {
-  const AdminManagerReportsPanel({super.key});
+  const AdminManagerReportsPanel({
+    super.key,
+    this.onOpenRawShortages,
+    this.onOpenHr,
+    this.onOpenCashierDrawer,
+    this.onOpenKitchenVoid,
+    this.inventoryShortageEnabled = false,
+    this.showKitchenVoidTab = false,
+  });
+
+  final VoidCallback? onOpenRawShortages;
+  final VoidCallback? onOpenHr;
+  final VoidCallback? onOpenCashierDrawer;
+  final VoidCallback? onOpenKitchenVoid;
+  final bool inventoryShortageEnabled;
+  final bool showKitchenVoidTab;
 
   @override
   State<AdminManagerReportsPanel> createState() =>
@@ -59,6 +74,12 @@ class _AdminManagerReportsPanelState extends State<AdminManagerReportsPanel> {
             period: _live.period,
             onPeriodChanged: _live.setPeriod,
             onDismissAlert: _live.dismissAlert,
+            onOpenRawShortages: widget.onOpenRawShortages,
+            onOpenHr: widget.onOpenHr,
+            onOpenCashierDrawer: widget.onOpenCashierDrawer,
+            onOpenKitchenVoid: widget.onOpenKitchenVoid,
+            inventoryShortageEnabled: widget.inventoryShortageEnabled,
+            showKitchenVoidTab: widget.showKitchenVoidTab,
           );
         }
         return ManagerWebConsole(
@@ -66,6 +87,12 @@ class _AdminManagerReportsPanelState extends State<AdminManagerReportsPanel> {
           period: _live.period,
           onPeriodChanged: _live.setPeriod,
           onDismissAlert: _live.dismissAlert,
+          onOpenRawShortages: widget.onOpenRawShortages,
+          onOpenHr: widget.onOpenHr,
+          onOpenCashierDrawer: widget.onOpenCashierDrawer,
+          onOpenKitchenVoid: widget.onOpenKitchenVoid,
+          inventoryShortageEnabled: widget.inventoryShortageEnabled,
+          showKitchenVoidTab: widget.showKitchenVoidTab,
         );
       },
     );

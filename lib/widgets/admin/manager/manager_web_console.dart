@@ -8,6 +8,7 @@ import '../admin_restaurant_selector.dart';
 import 'manager_alert_list.dart';
 import 'manager_chart_painters.dart';
 import 'manager_period_chips.dart';
+import 'manager_task_shortcut_bar.dart';
 
 class ManagerWebConsole extends StatelessWidget {
   const ManagerWebConsole({
@@ -16,12 +17,24 @@ class ManagerWebConsole extends StatelessWidget {
     required this.period,
     required this.onPeriodChanged,
     required this.onDismissAlert,
+    this.onOpenRawShortages,
+    this.onOpenHr,
+    this.onOpenCashierDrawer,
+    this.onOpenKitchenVoid,
+    this.inventoryShortageEnabled = false,
+    this.showKitchenVoidTab = false,
   });
 
   final ManagerReportSnapshot snapshot;
   final ManagerReportPeriod period;
   final ValueChanged<ManagerReportPeriod> onPeriodChanged;
   final ValueChanged<String> onDismissAlert;
+  final VoidCallback? onOpenRawShortages;
+  final VoidCallback? onOpenHr;
+  final VoidCallback? onOpenCashierDrawer;
+  final VoidCallback? onOpenKitchenVoid;
+  final bool inventoryShortageEnabled;
+  final bool showKitchenVoidTab;
 
   static const burgundy = Color(0xFF6B1124);
 
@@ -31,6 +44,15 @@ class ManagerWebConsole extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
+        ManagerTaskShortcutBar(
+          inventoryEnabled: inventoryShortageEnabled,
+          showKitchenVoid: showKitchenVoidTab,
+          onOpenRawShortages: onOpenRawShortages,
+          onOpenHr: onOpenHr,
+          onOpenCashierDrawer: onOpenCashierDrawer,
+          onOpenKitchenVoid: onOpenKitchenVoid,
+        ),
+        const SizedBox(height: 12),
         Row(
           children: [
             Expanded(

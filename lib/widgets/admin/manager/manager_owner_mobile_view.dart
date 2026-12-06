@@ -8,6 +8,7 @@ import '../../../services/admin_auth_service.dart';
 import '../../../services/super_admin_scope_service.dart';
 import 'manager_alert_list.dart';
 import 'manager_period_chips.dart';
+import 'manager_task_shortcut_bar.dart';
 
 class ManagerOwnerMobileView extends StatelessWidget {
   const ManagerOwnerMobileView({
@@ -16,12 +17,24 @@ class ManagerOwnerMobileView extends StatelessWidget {
     required this.period,
     required this.onPeriodChanged,
     required this.onDismissAlert,
+    this.onOpenRawShortages,
+    this.onOpenHr,
+    this.onOpenCashierDrawer,
+    this.onOpenKitchenVoid,
+    this.inventoryShortageEnabled = false,
+    this.showKitchenVoidTab = false,
   });
 
   final ManagerReportSnapshot snapshot;
   final ManagerReportPeriod period;
   final ValueChanged<ManagerReportPeriod> onPeriodChanged;
   final ValueChanged<String> onDismissAlert;
+  final VoidCallback? onOpenRawShortages;
+  final VoidCallback? onOpenHr;
+  final VoidCallback? onOpenCashierDrawer;
+  final VoidCallback? onOpenKitchenVoid;
+  final bool inventoryShortageEnabled;
+  final bool showKitchenVoidTab;
 
   static const burgundy = Color(0xFF6B1124);
 
@@ -34,6 +47,15 @@ class ManagerOwnerMobileView extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
       children: [
         _BranchSwitch(),
+        const SizedBox(height: 10),
+        ManagerTaskShortcutBar(
+          inventoryEnabled: inventoryShortageEnabled,
+          showKitchenVoid: showKitchenVoidTab,
+          onOpenRawShortages: onOpenRawShortages,
+          onOpenHr: onOpenHr,
+          onOpenCashierDrawer: onOpenCashierDrawer,
+          onOpenKitchenVoid: onOpenKitchenVoid,
+        ),
         const SizedBox(height: 10),
         ManagerPeriodChips(selected: period, onSelected: onPeriodChanged),
         const SizedBox(height: 10),

@@ -99,6 +99,7 @@ class _AdminDashboardState extends State<AdminDashboard>
   AdminMenuPanelStatus? _menuPanelStatus;
   var _menuRevision = 0;
   var _inventoryInitialTab = 0;
+  var _expensesInitialTab = 0;
 
   final _whatsappController = TextEditingController();
   String _whatsappCountryCode = WhatsAppPhone.defaultCountryCode;
@@ -1634,6 +1635,11 @@ class _AdminDashboardState extends State<AdminDashboard>
                 index != _selectedIndex) {
               _inventoryInitialTab = 0;
             }
+            final expensesIdx =
+                _isSuperAdmin ? AdminSidebar.superExpensesIndex : AdminSidebar.expensesIndex;
+            if (index == expensesIdx && index != _selectedIndex) {
+              _expensesInitialTab = 0;
+            }
             _selectedIndex = index;
           });
           if (inDrawer) {
@@ -1979,7 +1985,7 @@ class _AdminDashboardState extends State<AdminDashboard>
         case AdminSidebar.superReviewsIndex:
           return const AdminReviewsPanel();
         case AdminSidebar.superExpensesIndex:
-          return const AdminExpensesPanel();
+          return _buildExpensesPanel();
         case AdminSidebar.superSettingsIndex:
           return AdminSettingsTabbedPanel(
             isSuperAdmin: true,
@@ -2042,7 +2048,7 @@ class _AdminDashboardState extends State<AdminDashboard>
       case AdminSidebar.reviewsIndex:
         return const AdminReviewsPanel();
       case AdminSidebar.expensesIndex:
-        return const AdminExpensesPanel();
+        return _buildExpensesPanel();
       case AdminSidebar.settingsIndex:
         return AdminSettingsTabbedPanel(
           isSuperAdmin: false,
@@ -2398,6 +2404,22 @@ class _AdminDashboardState extends State<AdminDashboard>
     });
   }
 
+  void _openCashierDrawerApprovalsTab() {
+    setState(() {
+      _expensesInitialTab = 1;
+      _selectedIndex = _isSuperAdmin
+          ? AdminSidebar.superExpensesIndex
+          : AdminSidebar.expensesIndex;
+    });
+  }
+
+  Widget _buildExpensesPanel() {
+    return AdminExpensesPanel(
+      key: ValueKey('expenses-tab-$_expensesInitialTab'),
+      initialTabIndex: _expensesInitialTab,
+    );
+  }
+
   Widget _buildAnalyticsTab() {
     final hrIndex = _isSuperAdmin
         ? AdminSidebar.superHrIndex
@@ -2410,6 +2432,7 @@ class _AdminDashboardState extends State<AdminDashboard>
       onOpenHr: () => setState(() => _selectedIndex = hrIndex),
       onOpenInventoryPurchases:
           _inventoryManagementEnabled ? _openInventoryPurchasesTab : null,
+      onOpenCashierDrawerApprovals: _openCashierDrawerApprovalsTab,
       inventoryShortageEnabled: _inventoryManagementEnabled,
       showKitchenVoidTab: canReview,
     );
