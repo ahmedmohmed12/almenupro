@@ -26,18 +26,6 @@ const _ckPrimaryUomChoices = [
   ('unit', 'وحدة (حبة/قطعة)'),
 ];
 
-void _applyPrimaryUom(String code, void Function(void Function()) setState, {
-  required void Function(String) setRecipe,
-  required void Function(String) setStorage,
-  required void Function(double) setFactor,
-}) {
-  setState(() {
-    setStorage(code);
-    setRecipe(code == 'unit' ? 'unit' : code);
-    setFactor(1);
-  });
-}
-
 String _formatMin(double? value) {
   if (value == null || value <= 0) return '';
   if (value == value.roundToDouble()) return value.toStringAsFixed(0);
@@ -172,19 +160,13 @@ Future<bool> showCentralKitchenRawMaterialDialog({
                     items: _ckPrimaryUomChoices
                         .map((e) => DropdownMenuItem(value: e.$1, child: Text(e.$2)))
                         .toList(),
-                    onChanged: (v) {
+                    onChanged: (v) => setDialogState(() {
                       if (v == null) return;
-                      _applyPrimaryUom(
-                        v,
-                        setDialogState,
-                        setRecipe: (c) => recipeUom = c,
-                        setStorage: (c) {
-                          storageUom = c;
-                          primaryUom = c;
-                        },
-                        setFactor: (f) => factor = f,
-                      );
-                    },
+                      primaryUom = v;
+                      storageUom = v;
+                      recipeUom = v;
+                      factor = 1;
+                    }),
                   ),
                   const SizedBox(height: 12),
                   TextField(
