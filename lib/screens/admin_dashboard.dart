@@ -76,6 +76,7 @@ import '../widgets/admin/admin_sound_settings_card.dart';
 import '../widgets/admin/admin_top_header.dart';
 import '../widgets/admin/admin_smart_upsell_panel.dart';
 import '../widgets/admin/admin_central_kitchen_panel.dart';
+import '../widgets/admin/admin_spin_wheel_panel.dart';
 import '../widgets/admin/admin_working_hours_card.dart';
 import '../widgets/app_error_boundary.dart';
 import 'auth/manager_login_screen.dart';
@@ -140,6 +141,8 @@ class _AdminDashboardState extends State<AdminDashboard>
           AdminSidebar.inventoryItem,
         if (SuperAdminScopeService.instance.hasSelection)
           AdminSidebar.centralKitchenItem,
+        if (SuperAdminScopeService.instance.hasSelection)
+          AdminSidebar.spinWheelItem,
       ];
     }
     return [
@@ -150,6 +153,7 @@ class _AdminDashboardState extends State<AdminDashboard>
       if (_tableManagementEnabled) AdminSidebar.tablesItem,
       AdminSidebar.inventoryItem,
       AdminSidebar.centralKitchenItem,
+      AdminSidebar.spinWheelItem,
     ];
   }
 
@@ -1918,6 +1922,9 @@ class _AdminDashboardState extends State<AdminDashboard>
     final item = items[_selectedIndex];
     if (identical(item, AdminSidebar.centralKitchenItem)) {
       return const AdminCentralKitchenPanel();
+    }
+    if (identical(item, AdminSidebar.spinWheelItem)) {
+      return const AdminSpinWheelPanel();
     }
     if (identical(item, AdminSidebar.inventoryItem)) {
       return _buildInventoryModule();

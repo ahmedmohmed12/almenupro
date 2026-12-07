@@ -103,6 +103,11 @@ class AdminSidebar extends StatefulWidget {
     label: 'المطبخ المركزي والفروع',
   );
 
+  static const AdminSidebarItem spinWheelItem = AdminSidebarItem(
+    icon: Icons.casino_outlined,
+    label: 'عجلة الحظ',
+  );
+
   static const List<AdminSidebarItem> defaultItems = [
     AdminSidebarItem(icon: Icons.dashboard_outlined, label: 'لوحة المتابعة'),
     AdminSidebarItem(icon: Icons.point_of_sale, label: 'نقطة البيع POS'),

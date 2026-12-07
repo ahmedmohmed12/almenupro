@@ -14,6 +14,8 @@ import '../models/restaurant_review.dart';
 import '../models/restaurant_settings.dart';
 import '../providers/cart_provider.dart';
 import '../providers/customer_session_provider.dart';
+import '../providers/spin_wheel_provider.dart';
+import '../models/spin_wheel.dart';
 import '../providers/locale_provider.dart';
 import '../providers/order_type_provider.dart';
 import '../models/order.dart';
@@ -25,6 +27,7 @@ import '../utils/discount.dart';
 import '../utils/dynamic_menu_sort.dart';
 import '../utils/restaurant_route.dart';
 import '../widgets/menu/customer_phone_gate.dart';
+import '../widgets/menu/spin_wheel_overlay.dart';
 import '../widgets/menu/customization_dialog.dart';
 import '../widgets/menu/free_delivery_progress_bar.dart';
 import '../widgets/menu/menu_checkout_sheet.dart';
@@ -272,6 +275,11 @@ class _MenuScreenState extends State<MenuScreen> {
           );
           if (mounted) _reviewSummary = summary;
         } catch (_) {}
+        if (mounted && !context.read<CustomerSessionProvider>().isQrDineIn) {
+          unawaited(
+            context.read<SpinWheelProvider>().loadConfig(_restaurantId),
+          );
+        }
         unawaited(_checkPendingReviews());
       }
       if (!mounted) return;
@@ -533,10 +541,37 @@ class _MenuScreenState extends State<MenuScreen> {
     );
   }
 
+  void _onSpinFlowCompleted(SpinWheelClaim? claim) {
+    if (claim == null) return;
+    final spin = context.read<SpinWheelProvider>();
+    final cart = context.read<CartProvider>();
+    final min = spin.config?.minOrderAmount ?? 0;
+    if (claim.rewardType != 'no_reward') {
+      cart.applySpinClaim(claim, minOrderAmount: min);
+    }
+    if (claim.hasFreeItem) {
+      final menuId = int.tryParse(claim.freeMenuItemId ?? '');
+      if (menuId != null) {
+        final item = _items.where((e) => e.id == menuId).firstOrNull;
+        if (item != null) {
+          cart.addSpinGift(item, claimId: claim.id);
+        }
+      }
+    }
+    if (claim.hasDiscountReward || claim.hasFreeItem) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('تم تفعيل جائزتك: ${claim.customerLabel}'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cart = context.watch<CartProvider>();
     final session = context.watch<CustomerSessionProvider>();
+    final spin = context.watch<SpinWheelProvider>();
 
     return Directionality(
       textDirection: context.watch<LocaleProvider>().textDirection,
@@ -569,8 +604,18 @@ class _MenuScreenState extends State<MenuScreen> {
                     restaurantId: _restaurantId,
                   ),
                 ),
-              if (!session.identified && !session.isQrDineIn)
-                const CustomerPhoneGate(),
+              if (!session.isQrDineIn &&
+                  spin.shouldShowOverlay &&
+                  spin.config != null)
+                SpinWheelOverlay(
+                  config: spin.config!,
+                  restaurantId: _restaurantId,
+                  onCompleted: _onSpinFlowCompleted,
+                )
+              else if (!session.identified &&
+                  !session.isQrDineIn &&
+                  spin.flowComplete)
+                CustomerPhoneGate(restaurantId: _restaurantId),
             ],
           ),
         ),

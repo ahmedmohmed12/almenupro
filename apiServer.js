@@ -108,6 +108,11 @@ const { handleReviewRoutes } = require('./lib/reviewRoutes');
 const { handleOrderRatingRoutes, createRatingToken } = require('./lib/orderRating');
 const { handleExpenseRoutes } = require('./lib/expenseRoutes');
 const { handleCentralKitchenRoutes } = require('./lib/centralKitchenRoutes');
+const { handleSpinWheelRoutes } = require('./lib/spinWheelRoutes');
+const {
+  applySpinWheelToNewOrder,
+  markClaimRedeemed,
+} = require('./lib/spinWheelOrderApply');
 const { handleCashierShiftExpenseRoutes } = require('./lib/cashierShiftExpenseRoutes');
 const { handleWamdPaymentRoutes } = require('./lib/wamdPaymentRoutes');
 const { upsertWamdPaymentForOrder } = require('./lib/wamdPaymentService');
@@ -992,6 +997,30 @@ async function routeRequest(req, res, url, pathname) {
     resolveScopedRestaurantId,
     readCentralKitchen: () => extraStore.centralKitchen.read(),
     writeCentralKitchen: (value) => extraStore.centralKitchen.write(value),
+    rejectCashier: (auth, res, message) => {
+      if (isCashier(auth) || isKitchen(auth) || isDriver(auth)) {
+        sendJson(res, 403, { error: message, code: 'STATION_FORBIDDEN' });
+        return true;
+      }
+      return false;
+    },
+  })) {
+    return true;
+  }
+
+  if (await handleSpinWheelRoutes(req, res, url, {
+    readBody,
+    sendJson,
+    parseJson,
+    parseAuthHeader,
+    authError,
+    requireAuth,
+    assertRestaurantAccess,
+    resolveScopedRestaurantId,
+    readSpinWheel: () => extraStore.spinWheel.read(),
+    writeSpinWheel: (value) => extraStore.spinWheel.write(value),
+    readSpinClaims: () => extraStore.spinWheelClaims.read(),
+    writeSpinClaims: (value) => extraStore.spinWheelClaims.write(value),
     rejectCashier: (auth, res, message) => {
       if (isCashier(auth) || isKitchen(auth) || isDriver(auth)) {
         sendJson(res, 403, { error: message, code: 'STATION_FORBIDDEN' });
@@ -2547,6 +2576,44 @@ async function routeRequest(req, res, url, pathname) {
         }
       }
     }
+
+    let spinRedeemClaimId = '';
+    let spinClaimsWorking = null;
+    const spinClaimIdInBody = String(
+      orderPayload.spinClaimId || orderPayload.spin_claim_id || '',
+    ).trim();
+    if (spinClaimIdInBody) {
+      try {
+        const [spinRows, spinClaims, menuItemsAll] = await Promise.all([
+          extraStore.spinWheel.read(),
+          extraStore.spinWheelClaims.read(),
+          dataStore.readItems(),
+        ]);
+        spinClaimsWorking = spinClaims;
+        const spinResult = applySpinWheelToNewOrder({
+          body: orderPayload,
+          restaurantId,
+          spinConfigRows: spinRows,
+          claims: spinClaims,
+          menuItems: menuItemsAll,
+        });
+        if (spinResult.ok) {
+          orderPayload = spinResult.body;
+          spinClaimsWorking = spinResult.claims;
+          spinRedeemClaimId = spinResult.redeemClaimId || spinClaimIdInBody;
+        }
+      } catch (spinError) {
+        if (spinError && spinError.code) {
+          sendJson(res, spinError.status || 400, {
+            error: spinError.message,
+            code: spinError.code,
+          });
+          return true;
+        }
+        throw spinError;
+      }
+    }
+
     const createdAt = body.createdAt || new Date().toISOString();
     const createdStatus = persistOrderStatus(body.status || 'pending', 'pending');
     const ratingToken = createRatingToken();
@@ -2661,6 +2728,14 @@ async function routeRequest(req, res, url, pathname) {
       throw wamdError;
     }
     await dataStore.prependOrder(created, existingOrders);
+    if (spinRedeemClaimId && spinClaimsWorking) {
+      const redeemed = markClaimRedeemed(
+        spinClaimsWorking,
+        spinRedeemClaimId,
+        created.id,
+      );
+      await extraStore.spinWheelClaims.write(redeemed);
+    }
     void maybeQueueInventoryDeduction(dataStore, {
       previous: null,
       next: created,

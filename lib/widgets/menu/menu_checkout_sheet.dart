@@ -402,10 +402,12 @@ class _MenuCheckoutSheetState extends State<MenuCheckoutSheet> {
         tableId: dineInTableId,
         walletRedeemAmount: walletRedeem > 0 ? walletRedeem : null,
         subtotal: cart.totalPrice,
-        discountAmount:
-            cart.offerDiscountTotal > 0 ? cart.offerDiscountTotal : null,
+        discountAmount: cart.checkoutDiscountTotal > 0
+            ? cart.checkoutDiscountTotal
+            : null,
         offerId: offerId,
         offerTitle: cart.appliedOffer?.title,
+        spinClaimId: cart.spinClaimId,
         refreshList: false,
       );
 
@@ -497,6 +499,7 @@ class _MenuCheckoutSheetState extends State<MenuCheckoutSheet> {
   Widget _buildTotals(CartProvider cart, AppStrings strings) {
     final listSubtotal = cart.listSubtotal;
     final discount = cart.offerDiscountTotal;
+    final spinDiscount = cart.spinDiscountTotal;
     final subtotal = cart.totalPrice;
     final wallet = _walletRedeemable(subtotal);
     final grandTotal = _grandTotal(subtotal);
@@ -524,6 +527,17 @@ class _MenuCheckoutSheetState extends State<MenuCheckoutSheet> {
                   ? 'خصم العرض (${cart.appliedOffer!.title})'
                   : 'خصم العرض',
               value: -discount,
+              currency: strings.currency,
+              highlight: true,
+            ),
+          ],
+          if (spinDiscount > 0) ...[
+            const SizedBox(height: 6),
+            _TotalRow(
+              label: cart.spinClaim?.customerLabel.isNotEmpty == true
+                  ? 'جائزة عجلة الحظ (${cart.spinClaim!.customerLabel})'
+                  : 'جائزة عجلة الحظ',
+              value: -spinDiscount,
               currency: strings.currency,
               highlight: true,
             ),

@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 import 'providers/cart_provider.dart';
 import 'providers/customer_session_provider.dart';
+import 'providers/spin_wheel_provider.dart';
 import 'providers/locale_provider.dart';
 import 'providers/order_type_provider.dart';
 import 'screens/admin_dashboard.dart';
@@ -276,6 +277,7 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => LocaleProvider()..load()),
         ChangeNotifierProvider(create: (_) => OrderTypeProvider()),
         ChangeNotifierProvider(create: (_) => CustomerSessionProvider()),
+        ChangeNotifierProvider(create: (_) => SpinWheelProvider()),
       ],
       child: Consumer<LocaleProvider>(
         builder: (context, locale, _) => MaterialApp(

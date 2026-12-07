@@ -44,6 +44,8 @@ class CartItem {
     this.pricingChannelId,
     this.pricingAliases = const [],
     this.lockedUnitPrice,
+    this.isSpinGift = false,
+    this.spinClaimId,
   });
 
   final String id;
@@ -61,6 +63,8 @@ class CartItem {
   final List<String> pricingAliases;
   /// Snapshot at invoice time — immune to later channel repricing.
   final double? lockedUnitPrice;
+  final bool isSpinGift;
+  final String? spinClaimId;
 
   double get unitPrice {
     if (lockedUnitPrice != null) return lockedUnitPrice!;
@@ -97,6 +101,8 @@ class CartItem {
     String? pricingChannelId,
     List<String>? pricingAliases,
     double? lockedUnitPrice,
+    bool? isSpinGift,
+    String? spinClaimId,
   }) {
     return CartItem(
       id: id ?? this.id,
@@ -112,6 +118,8 @@ class CartItem {
       pricingChannelId: pricingChannelId ?? this.pricingChannelId,
       pricingAliases: pricingAliases ?? this.pricingAliases,
       lockedUnitPrice: lockedUnitPrice ?? this.lockedUnitPrice,
+      isSpinGift: isSpinGift ?? this.isSpinGift,
+      spinClaimId: spinClaimId ?? this.spinClaimId,
     );
   }
 

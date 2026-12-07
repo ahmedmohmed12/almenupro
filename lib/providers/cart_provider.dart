@@ -3,16 +3,21 @@ import 'package:flutter/foundation.dart';
 import '../models/cart_item.dart';
 import '../models/menu_item.dart';
 import '../models/offer.dart';
+import '../models/spin_wheel.dart';
 
 class CartProvider extends ChangeNotifier {
   final List<CartItem> _items = [];
   Offer? _appliedOffer;
+  SpinWheelClaim? _spinClaim;
+  double _spinMinOrderAmount = 0;
 
   String? _boundRestaurantId;
 
   List<CartItem> get items => List.unmodifiable(_items);
 
   Offer? get appliedOffer => _appliedOffer;
+  SpinWheelClaim? get spinClaim => _spinClaim;
+  String? get spinClaimId => _spinClaim?.id;
 
   int get itemCount => _items.fold(0, (sum, item) => sum + item.quantity);
 
@@ -36,10 +41,28 @@ class CartProvider extends ChangeNotifier {
 
   double get offerDiscountTotal => lineDiscountTotal + cartLevelDiscount;
 
+  double get spinDiscountTotal {
+    final claim = _spinClaim;
+    if (claim == null || !claim.hasDiscountReward) return 0;
+    final payable = _items
+        .where((item) => !item.isSpinGift)
+        .fold<double>(0, (sum, item) => sum + item.totalPrice);
+    if (payable + 1e-9 < _spinMinOrderAmount) return 0;
+    if (claim.rewardType == 'discount_percentage') {
+      return (payable * claim.rewardValue / 100).clamp(0, payable);
+    }
+    if (claim.rewardType == 'discount_fixed') {
+      return claim.rewardValue.clamp(0, payable);
+    }
+    return 0;
+  }
+
   double get totalPrice {
-    final next = itemsTotal - cartLevelDiscount;
+    final next = itemsTotal - cartLevelDiscount - spinDiscountTotal;
     return next < 0 ? 0 : next;
   }
+
+  double get checkoutDiscountTotal => offerDiscountTotal + spinDiscountTotal;
 
   bool get isEmpty => _items.isEmpty;
 
@@ -50,6 +73,8 @@ class CartProvider extends ChangeNotifier {
     if (switched && _items.isNotEmpty) {
       _items.clear();
       _appliedOffer = null;
+      _spinClaim = null;
+      _spinMinOrderAmount = 0;
     }
     _boundRestaurantId = restaurantId;
     if (switched) notifyListeners();
@@ -113,22 +138,47 @@ class CartProvider extends ChangeNotifier {
   }
 
   void removeItem(String cartItemId) {
+    final target = _items.where((item) => item.id == cartItemId).firstOrNull;
+    if (target?.isSpinGift == true) return;
     _items.removeWhere((item) => item.id == cartItemId);
     notifyListeners();
   }
 
   void updateQuantity(String cartItemId, int quantity) {
+    final index = _items.indexWhere((item) => item.id == cartItemId);
+    if (index == -1) return;
+    if (_items[index].isSpinGift) return;
+
     if (quantity <= 0) {
       removeItem(cartItemId);
       return;
     }
 
-    final index = _items.indexWhere((item) => item.id == cartItemId);
-    if (index == -1) {
-      return;
-    }
-
     _items[index] = _items[index].copyWith(quantity: quantity);
+    notifyListeners();
+  }
+
+  void applySpinClaim(SpinWheelClaim claim, {double minOrderAmount = 0}) {
+    _spinClaim = claim;
+    _spinMinOrderAmount = minOrderAmount;
+    notifyListeners();
+  }
+
+  void addSpinGift(MenuItem menuItem, {required String claimId}) {
+    _items.removeWhere((item) => item.isSpinGift);
+    _items.add(
+      CartItem(
+        id: 'spin_gift_${claimId}_${DateTime.now().microsecondsSinceEpoch}',
+        menuItem: menuItem,
+        selectedOptions: const [],
+        quantity: 1,
+        specialNotes: 'هدية عجلة الحظ',
+        originalUnitPrice: menuItem.price,
+        lockedUnitPrice: 0,
+        isSpinGift: true,
+        spinClaimId: claimId,
+      ),
+    );
     notifyListeners();
   }
 
@@ -225,6 +275,8 @@ class CartProvider extends ChangeNotifier {
   void clear() {
     _items.clear();
     _appliedOffer = null;
+    _spinClaim = null;
+    _spinMinOrderAmount = 0;
     notifyListeners();
   }
 }

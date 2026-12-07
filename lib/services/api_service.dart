@@ -24,6 +24,7 @@ import '../models/platform_item_mapping.dart';
 import '../models/restaurant.dart';
 import '../models/restaurant_review.dart';
 import '../models/restaurant_settings.dart';
+import '../models/spin_wheel.dart';
 import '../models/sales_platform_config.dart';
 import '../models/signup_request.dart';
 import '../models/staff_user.dart';
@@ -2295,6 +2296,112 @@ class ApiService {
           (row) => DriverLedgerEntry.fromJson(Map<String, dynamic>.from(row)),
         )
         .toList();
+  }
+
+  Future<SpinWheelPublicConfig> fetchSpinWheelPublicConfig({
+    String? restaurantId,
+  }) async {
+    final query = _restaurantQuery(restaurantId: restaurantId);
+    final response = await http
+        .get(_uri('/spin-wheel/config', query), headers: _publicHeaders)
+        .timeout(_fetchTimeout);
+    if (response.statusCode != 200) {
+      throw Exception('فشل تحميل عجلة الحظ (${response.statusCode})');
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      return const SpinWheelPublicConfig(isEnabled: false);
+    }
+    return SpinWheelPublicConfig.fromMap(Map<String, dynamic>.from(decoded));
+  }
+
+  Future<Map<String, dynamic>> spinWheelSpin({
+    required String restaurantId,
+    String? sessionToken,
+  }) async {
+    final payload = {
+      'restaurantId': _scopedRestaurantId(restaurantId: restaurantId),
+      if (sessionToken != null && sessionToken.isNotEmpty)
+        'sessionToken': sessionToken,
+    };
+    final response = await http
+        .post(
+          _uri('/spin-wheel/spin'),
+          headers: _publicHeaders,
+          body: jsonEncode(payload),
+        )
+        .timeout(_fetchTimeout);
+    if (response.statusCode != 200) {
+      throw _exceptionFromResponse(
+        response,
+        'فشل لف عجلة الحظ (${response.statusCode})',
+      );
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) throw Exception('استجابة غير متوقعة');
+    return Map<String, dynamic>.from(decoded);
+  }
+
+  Future<void> spinWheelClaimPhone({
+    required String claimId,
+    required String phone,
+  }) async {
+    final response = await http
+        .post(
+          _uri('/spin-wheel/claim-phone'),
+          headers: _publicHeaders,
+          body: jsonEncode({'claimId': claimId, 'phone': phone}),
+        )
+        .timeout(_fetchTimeout);
+    if (response.statusCode != 200) {
+      throw _exceptionFromResponse(
+        response,
+        'فشل ربط الجائزة (${response.statusCode})',
+      );
+    }
+  }
+
+  Future<SpinWheelAdminConfig> fetchSpinWheelAdminConfig({
+    String? restaurantId,
+  }) async {
+    final query = _restaurantQuery(restaurantId: restaurantId);
+    final response = await http
+        .get(_uri('/spin-wheel/admin', query), headers: _jsonHeaders)
+        .timeout(_fetchTimeout);
+    if (response.statusCode != 200) {
+      throw Exception('فشل تحميل إعدادات العجلة (${response.statusCode})');
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      return const SpinWheelAdminConfig();
+    }
+    return SpinWheelAdminConfig.fromMap(Map<String, dynamic>.from(decoded));
+  }
+
+  Future<SpinWheelAdminConfig> saveSpinWheelAdminConfig(
+    SpinWheelAdminConfig config, {
+    String? restaurantId,
+  }) async {
+    final scoped = _scopedRestaurantId(restaurantId: restaurantId);
+    final payload = config.toMap()
+      ..['restaurantId'] = scoped
+      ..['restaurant_id'] = scoped;
+    final response = await http
+        .put(
+          _uri('/spin-wheel/admin', _restaurantQuery(restaurantId: scoped)),
+          headers: _jsonHeaders,
+          body: jsonEncode(payload),
+        )
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw _exceptionFromResponse(
+        response,
+        'فشل حفظ العجلة (${response.statusCode})',
+      );
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) return config;
+    return SpinWheelAdminConfig.fromMap(Map<String, dynamic>.from(decoded));
   }
 
   Future<List<Offer>> fetchOffers({

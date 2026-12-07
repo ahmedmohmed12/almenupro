@@ -329,6 +329,8 @@ class OrderLineItem {
     this.originalPrice,
     this.isSentToKitchen = false,
     this.sentToKitchenAt,
+    this.isSpinGift = false,
+    this.spinClaimId,
   });
 
   final String id;
@@ -342,6 +344,8 @@ class OrderLineItem {
   final double? originalPrice;
   final bool isSentToKitchen;
   final DateTime? sentToKitchenAt;
+  final bool isSpinGift;
+  final String? spinClaimId;
 
   double get lineTotal => unitPrice * quantity;
 
@@ -377,6 +381,10 @@ class OrderLineItem {
       sentToKitchenAt: _parseKitchenAt(
         map['sentToKitchenAt'] ?? map['sent_to_kitchen_at'],
       ),
+      isSpinGift:
+          map['isSpinGift'] == true || map['is_spin_gift'] == true,
+      spinClaimId:
+          map['spinClaimId']?.toString() ?? map['spin_claim_id']?.toString(),
     );
   }
 
@@ -406,6 +414,14 @@ class OrderLineItem {
         'sentToKitchenAt': sentToKitchenAt!.toIso8601String(),
       if (sentToKitchenAt != null)
         'sent_to_kitchen_at': sentToKitchenAt!.toIso8601String(),
+      if (isSpinGift) ...{
+        'isSpinGift': true,
+        'is_spin_gift': true,
+      },
+      if (spinClaimId != null && spinClaimId!.isNotEmpty) ...{
+        'spinClaimId': spinClaimId,
+        'spin_claim_id': spinClaimId,
+      },
     };
   }
 
@@ -422,6 +438,8 @@ class OrderLineItem {
       originalPrice: cartItem.originalUnitPrice,
       isSentToKitchen: cartItem.isSentToKitchen,
       sentToKitchenAt: cartItem.sentToKitchenAt,
+      isSpinGift: cartItem.isSpinGift,
+      spinClaimId: cartItem.spinClaimId,
     );
   }
 }
@@ -465,6 +483,7 @@ class Order {
     this.discountAmount,
     this.offerId,
     this.offerTitle,
+    this.spinClaimId,
     this.targetKitchenId,
     this.targetKitchenName,
     this.assignedDriverId,
@@ -536,6 +555,7 @@ class Order {
   final double? discountAmount;
   final String? offerId;
   final String? offerTitle;
+  final String? spinClaimId;
   final String? targetKitchenId;
   final String? targetKitchenName;
   final String? assignedDriverId;
@@ -812,6 +832,8 @@ class Order {
       offerId: map['offerId']?.toString() ?? map['offer_id']?.toString(),
       offerTitle:
           map['offerTitle']?.toString() ?? map['offer_title']?.toString(),
+      spinClaimId:
+          map['spinClaimId']?.toString() ?? map['spin_claim_id']?.toString(),
       targetKitchenId:
           map['targetKitchenId']?.toString() ??
           map['target_kitchen_id']?.toString(),
@@ -945,6 +967,7 @@ class Order {
     double? discountAmount,
     String? offerId,
     String? offerTitle,
+    String? spinClaimId,
     String? targetKitchenId,
     String? targetKitchenName,
     String? assignedDriverId,
@@ -1019,6 +1042,7 @@ class Order {
       discountAmount: discountAmount ?? this.discountAmount,
       offerId: offerId ?? this.offerId,
       offerTitle: offerTitle ?? this.offerTitle,
+      spinClaimId: spinClaimId ?? this.spinClaimId,
       targetKitchenId: targetKitchenId ?? this.targetKitchenId,
       targetKitchenName: targetKitchenName ?? this.targetKitchenName,
       assignedDriverId: assignedDriverId ?? this.assignedDriverId,
@@ -1133,6 +1157,10 @@ class Order {
       if (offerId != null && offerId!.isNotEmpty) 'offerId': offerId,
       if (offerTitle != null && offerTitle!.isNotEmpty)
         'offerTitle': offerTitle,
+      if (spinClaimId != null && spinClaimId!.isNotEmpty) ...{
+        'spinClaimId': spinClaimId,
+        'spin_claim_id': spinClaimId,
+      },
       if (targetKitchenId != null && targetKitchenId!.isNotEmpty)
         'targetKitchenId': targetKitchenId,
       if (targetKitchenName != null && targetKitchenName!.isNotEmpty)
