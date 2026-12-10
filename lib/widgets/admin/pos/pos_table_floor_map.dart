@@ -7,6 +7,19 @@ import '../../../services/scheduled_release_engine.dart';
 import 'pos_action_hub.dart';
 import 'pos_theme.dart';
 
+/// Fixed compact card height for the dining floor grid.
+const double _kTableCardHeight = 122;
+
+int _floorGridColumns(double floorWidth) {
+  if (floorWidth < PosTheme.mobileBreakpoint) {
+    return floorWidth < 400 ? 2 : 2;
+  }
+  if (floorWidth < 900) return 4;
+  if (floorWidth < PosTheme.desktopMin) return 5;
+  if (floorWidth < 1500) return 5;
+  return 6;
+}
+
 class PosTableFloorMap extends StatelessWidget {
   const PosTableFloorMap({
     super.key,
@@ -31,9 +44,9 @@ class PosTableFloorMap extends StatelessWidget {
     final s = AppStrings.of(context);
     final width = MediaQuery.sizeOf(context).width;
     final desktop = width >= PosTheme.desktopMin;
-    final tablet =
-        width >= PosTheme.mobileBreakpoint && width < PosTheme.desktopMin;
     final mobile = width < PosTheme.mobileBreakpoint;
+    final floorWidth = desktop ? width - 280 : width;
+    final gridColumns = _floorGridColumns(floorWidth);
 
     void openTable(DiningTable table) {
       if (scheduledTableIsLocked(
@@ -77,13 +90,16 @@ class PosTableFloorMap extends StatelessWidget {
                     style: TextStyle(color: Colors.grey.shade700),
                   ),
                   const SizedBox(height: 12),
-                  const Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: const [
                       _StatusLegend(color: PosOpsColors.ready, label: 'متاحة'),
                       _StatusLegend(color: PosOpsColors.busy, label: 'مشغولة'),
-                      _StatusLegend(color: Color(0xFF78716C), label: 'محجوزة'),
+                      _StatusLegend(
+                        color: Color(0xFF78716C),
+                        label: 'محجوزة',
+                      ),
                       _StatusLegend(
                         color: PosOpsColors.waiter,
                         label: 'طلب ويتر',
@@ -104,31 +120,17 @@ class PosTableFloorMap extends StatelessWidget {
                 child: Text('لا توجد طاولات. أضفها من إدارة الطاولات.'),
               ),
             )
-          else if (mobile)
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              sliver: SliverList.builder(
-                itemCount: grouped.length,
-                itemBuilder: (context, index) {
-                  final entry = grouped.entries.elementAt(index);
-                  return _MobileZoneCard(
-                    zone: entry.key,
-                    tables: entry.value,
-                    onOpenTable: openTable,
-                  );
-                },
-              ),
-            )
           else
             for (final entry in grouped.entries) ...[
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                padding: EdgeInsets.fromLTRB(16, mobile ? 8 : 12, 16, 8),
                 sliver: SliverToBoxAdapter(
                   child: Text(
                     entry.key,
-                    style: const TextStyle(
-                      fontSize: 16,
+                    style: TextStyle(
+                      fontSize: mobile ? 15 : 16,
                       fontWeight: FontWeight.bold,
+                      color: PosTheme.textPrimary,
                     ),
                   ),
                 ),
@@ -137,10 +139,10 @@ class PosTableFloorMap extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 sliver: SliverGrid(
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: tablet ? 3 : (width >= 1600 ? 6 : 4),
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 1.1,
+                    crossAxisCount: mobile ? _floorGridColumns(width) : gridColumns,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    mainAxisExtent: _kTableCardHeight,
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (context, index) => _FloorTableTile(
@@ -236,61 +238,6 @@ class _AlertTile extends StatelessWidget {
   }
 }
 
-class _MobileZoneCard extends StatelessWidget {
-  const _MobileZoneCard({
-    required this.zone,
-    required this.tables,
-    required this.onOpenTable,
-  });
-
-  final String zone;
-  final List<DiningTable> tables;
-  final ValueChanged<DiningTable> onOpenTable;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = AppStrings.of(context);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ExpansionTile(
-        initiallyExpanded: true,
-        title: Text(zone, style: const TextStyle(fontWeight: FontWeight.w800)),
-        children: [
-          for (final table in tables)
-            ListTile(
-              onTap: () => onOpenTable(table),
-              leading: CircleAvatar(
-                backgroundColor: _floorColor(table),
-                child: const Icon(
-                  Icons.table_restaurant,
-                  color: Colors.white,
-                  size: 18,
-                ),
-              ),
-              title: Text(table.displayName),
-              subtitle: Text(
-                [
-                  s.isArabic ? table.status.labelAr : table.status.labelEn,
-                  if (table.currentOrderNumber.isNotEmpty)
-                    s.tr(
-                      'طلب #${table.currentOrderNumber}',
-                      'Order #${table.currentOrderNumber}',
-                    ),
-                  if (table.isOccupied && table.elapsedLabel.isNotEmpty)
-                    table.elapsedLabelFor(s.isArabic),
-                  if (table.isOccupied)
-                    '${table.sessionAmount.toStringAsFixed(3)} ${s.currency}',
-                  if (table.isAwaitingCheck) _billRequestLabel(table, s),
-                ].join(' • '),
-              ),
-              trailing: const Icon(Icons.chevron_left),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _StatusLegend extends StatelessWidget {
   const _StatusLegend({required this.color, required this.label});
 
@@ -299,19 +246,64 @@ class _StatusLegend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-      ],
+    final style = _tableCardStyle(color);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: style.background,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: style.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 16,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 12,
+              color: style.text,
+            ),
+          ),
+        ],
+      ),
     );
   }
+}
+
+class _TableCardStyle {
+  const _TableCardStyle({
+    required this.accent,
+    required this.background,
+    required this.border,
+    required this.text,
+    required this.muted,
+  });
+
+  final Color accent;
+  final Color background;
+  final Color border;
+  final Color text;
+  final Color muted;
+}
+
+_TableCardStyle _tableCardStyle(Color accent) {
+  return _TableCardStyle(
+    accent: accent,
+    background: Color.lerp(accent, Colors.white, 0.91) ?? accent,
+    border: Color.lerp(accent, Colors.white, 0.72) ?? accent,
+    text: Color.lerp(accent, const Color(0xFF1F2937), 0.55) ?? accent,
+    muted: Color.lerp(accent, const Color(0xFF6B7280), 0.45) ?? accent,
+  );
 }
 
 Color _floorColor(DiningTable table) {
@@ -326,6 +318,17 @@ Color _floorColor(DiningTable table) {
   }
   if (table.isOccupied) return PosOpsColors.busy;
   return PosOpsColors.ready;
+}
+
+String _tableStatusLabel(DiningTable table, AppStrings s) {
+  if (scheduledTableIsLocked(
+    ScheduledOrdersController.instance.orders,
+    table.number,
+    DateTime.now(),
+  )) {
+    return s.tr('محجوزة', 'Reserved');
+  }
+  return s.isArabic ? table.status.labelAr : table.status.labelEn;
 }
 
 String _billRequestLabel(DiningTable table, AppStrings s) {
@@ -382,105 +385,201 @@ class _FloorTableTileState extends State<_FloorTableTile>
   @override
   Widget build(BuildContext context) {
     final table = widget.table;
-    final color = _floorColor(table);
+    final accent = _floorColor(table);
+    final style = _tableCardStyle(accent);
     final s = AppStrings.of(context);
+    final statusLabel = _tableStatusLabel(table, s);
+
     return AnimatedBuilder(
       animation: _pulse,
       builder: (context, child) {
         final glow = table.isAwaitingCheck ? _pulse.value : 0.0;
         return Material(
-          color: Color.lerp(color, Colors.white, 0.12 + glow * 0.2) ?? color,
-          borderRadius: BorderRadius.circular(16),
+          color: style.background,
+          elevation: table.isAwaitingCheck ? 1 + glow * 2 : 0,
+          shadowColor: accent.withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(12),
           child: InkWell(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             onTap: widget.onTap,
-            child: Container(
+            hoverColor: accent.withValues(alpha: 0.06),
+            splashColor: accent.withValues(alpha: 0.12),
+            highlightColor: accent.withValues(alpha: 0.08),
+            child: Ink(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: color, width: 3),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: style.border.withValues(
+                    alpha: 0.85 + (table.isAwaitingCheck ? glow * 0.15 : 0),
+                  ),
+                  width: table.isAwaitingCheck ? 1.2 + glow * 0.8 : 1,
+                ),
               ),
-              padding: const EdgeInsets.all(12),
               child: child,
             ),
           ),
         );
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            table.displayName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 16,
-              color: Colors.white,
+          Container(
+            width: 4,
+            decoration: BoxDecoration(
+              color: accent,
+              borderRadius: const BorderRadius.horizontal(
+                left: Radius.circular(12),
+              ),
             ),
           ),
-          Text(
-            '${table.capacity} مقاعد',
-            style: const TextStyle(color: Colors.white70, fontSize: 12),
-          ),
-          const Spacer(),
-          if (table.isOccupied) ...[
-            if (table.currentOrderNumber.isNotEmpty)
-              Text(
-                s.tr(
-                  'رقم الطلب: #${table.currentOrderNumber}',
-                  'Order: #${table.currentOrderNumber}',
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12,
-                ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              table.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                                height: 1.15,
+                                color: style.text,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              s.tr(
+                                '${table.capacity} مقاعد',
+                                '${table.capacity} seats',
+                              ),
+                              style: TextStyle(
+                                fontSize: 11,
+                                height: 1.1,
+                                color: style.muted,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      _StatusBadge(
+                        label: statusLabel,
+                        accent: accent,
+                        style: style,
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  if (table.isOccupied)
+                    _OccupiedMetaLine(table: table, s: s, style: style),
+                ],
               ),
-            Text(
-              s.tr(
-                '${table.sessionItemCount} أصناف • ${table.elapsedLabelFor(true)}',
-                '${table.sessionItemCount} items • ${table.elapsedLabelFor(false)}',
-              ),
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
-              ),
-            ),
-            Text(
-              s.tr(
-                'المبلغ الحالي: ${table.sessionAmount.toStringAsFixed(3)} ${s.currency}',
-                'Current amount: ${table.sessionAmount.toStringAsFixed(3)} ${s.currency}',
-              ),
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                fontSize: 12,
-              ),
-            ),
-            if (table.isAwaitingCheck)
-              Text(
-                _billRequestLabel(table, s),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 11,
-                ),
-              ),
-            const SizedBox(height: 3),
-          ],
-          Text(
-            s.isArabic ? table.status.labelAr : table.status.labelEn,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({
+    required this.label,
+    required this.accent,
+    required this.style,
+  });
+
+  final String label;
+  final Color accent;
+  final _TableCardStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      constraints: const BoxConstraints(maxWidth: 96),
+      decoration: BoxDecoration(
+        color: Color.lerp(accent, Colors.white, 0.78),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: style.border),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w800,
+          color: style.text,
+          height: 1.1,
+        ),
+      ),
+    );
+  }
+}
+
+class _OccupiedMetaLine extends StatelessWidget {
+  const _OccupiedMetaLine({
+    required this.table,
+    required this.s,
+    required this.style,
+  });
+
+  final DiningTable table;
+  final AppStrings s;
+  final _TableCardStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = <String>[];
+    final elapsed = table.elapsedLabelFor(s.isArabic);
+    if (elapsed.isNotEmpty) parts.add(elapsed);
+    if (table.sessionAmount > 0.0005) {
+      parts.add(
+        '${table.sessionAmount.toStringAsFixed(3)} ${s.currency}',
+      );
+    } else if (table.sessionItemCount > 0) {
+      parts.add(
+        s.tr(
+          '${table.sessionItemCount} أصناف',
+          '${table.sessionItemCount} items',
+        ),
+      );
+    }
+    if (table.currentOrderNumber.isNotEmpty) {
+      parts.add('#${table.currentOrderNumber}');
+    }
+    if (table.isAwaitingCheck) {
+      final shortBill = s.tr(
+        'حساب ${table.requestedBillTotal.toStringAsFixed(3)}',
+        'Bill ${table.requestedBillTotal.toStringAsFixed(3)}',
+      );
+      parts.add(shortBill);
+    }
+
+    if (parts.isEmpty) return const SizedBox.shrink();
+
+    return Text(
+      parts.join(' · '),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 10.5,
+        height: 1.25,
+        fontWeight: FontWeight.w700,
+        color: style.text.withValues(alpha: 0.92),
       ),
     );
   }
